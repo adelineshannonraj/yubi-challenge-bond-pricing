@@ -1,8 +1,8 @@
 **Submission Header:** Problem 1 – High-Precision Bond Pricing Engine  
 **Candidate Name:** Adeline Shannon Raj  
 **Institution & Roll Identifier:** VIT | 23BCE7806  
-**GitHub Repository Link:** `<REPLACE_WITH_GITHUB_REPO_URL>`  
-**Target Commit Hash:** `<REPLACE_WITH_EXACT_COMMIT_SHA>`  
+**GitHub Repository Link:** https://github.com/adelineshannonraj/yubi-challenge-bond-pricing  
+**Target Commit Hash:** `1452f1cef836ca6a94bc0c4713d65fe973ac1ddc`  
 
 ---
 
