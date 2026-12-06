@@ -1,0 +1,18 @@
+{
+  "name": "yubi-challenge-bond-pricing",
+  "version": "1.0.0",
+  "description": "Deterministic High-Precision Bond Pricing, Yield Curve, and Demand Elasticity Engine",
+  "type": "module",
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "scripts": {
+    "start": "node --no-warnings --experimental-strip-types src/cli.ts --eval",
+    "test": "node --no-warnings --experimental-strip-types --test tests/*.test.ts",
+    "bench": "node --no-warnings --experimental-strip-types src/cli.ts --bench",
+    "invariants": "node --no-warnings --experimental-strip-types src/cli.ts --invariants",
+    "ui": "node --no-warnings --experimental-strip-types src/server.ts"
+  },
+  "author": "Adeline Shannon Raj",
+  "license": "MIT"
+}

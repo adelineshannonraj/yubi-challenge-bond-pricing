@@ -1,0 +1,334 @@
+import type { BondTermSheet, ISODate, MarketContext } from '../types.ts';
+import {
+  addMonths,
+  adjustBusinessDay,
+  daysFromCivil,
+  epochDaysToISO,
+  isEndOfMonth,
+  isoToEpochDays,
+  parseISODate,
+} from '../math/calendar.ts';
+import { dayCountFraction } from '../math/daycount.ts';
+import { allocateExactMicros, toMicros, fromMicros } from '../math/decimal.ts';
+import { ZeroCurve } from './curve.ts';
+
+export interface GeneratedPeriod {
+  periodIndex: number;
+  unadjStartEpoch: number;
+  unadjEndEpoch: number;
+  refStartEpoch: number;
+  refEndEpoch: number;
+  paymentEpoch: number;
+  accrualStart: ISODate;
+  accrualEnd: ISODate;
+  paymentDate: ISODate;
+  dayCountFraction: number;
+  couponRate: number;
+  remainingPrincipalBefore: number;
+  couponAmount: number;
+  principalRepayment: number;
+  totalCashFlow: number;
+}
+
+/**
+ * Generates a deterministic, conservation-exact cash-flow schedule for Fixed, Zero-Coupon,
+ * Step-Up, Amortizing, and Floating Rate bonds across arbitrary stub and calendar conventions.
+ */
+export function generateCashFlowSchedule(
+  bond: BondTermSheet,
+  market?: Pick<MarketContext, 'settlementDate' | 'zeroCurve' | 'referenceIndexRate'>,
+): GeneratedPeriod[] {
+  if (!(bond.faceValue > 0) || !Number.isFinite(bond.faceValue)) {
+    throw new RangeError(`faceValue must be positive, got ${bond.faceValue}`);
+  }
+
+  const issueEpoch = isoToEpochDays(bond.issueDate);
+  const maturityEpoch = isoToEpochDays(bond.maturityDate);
+  if (maturityEpoch <= issueEpoch) {
+    throw new RangeError(`maturityDate (${bond.maturityDate}) must be strictly after issueDate (${bond.issueDate})`);
+  }
+
+  const calendar = bond.calendar ?? 'WEEKEND_ONLY';
+  const bdc = bond.businessDayConvention ?? 'ModifiedFollowing';
+
+  // Zero-coupon or zero-frequency bullet bond: single terminal principal cash flow
+  if (bond.couponType === 'ZeroCoupon' || bond.frequency === 0) {
+    const paymentEpoch = adjustBusinessDay(maturityEpoch, bdc, calendar);
+    const dcf = dayCountFraction(issueEpoch, maturityEpoch, bond.dayCount, {
+      frequency: 1,
+      refStartEpoch: issueEpoch,
+      refEndEpoch: maturityEpoch,
+    });
+    return [
+      {
+        periodIndex: 1,
+        unadjStartEpoch: issueEpoch,
+        unadjEndEpoch: maturityEpoch,
+        refStartEpoch: issueEpoch,
+        refEndEpoch: maturityEpoch,
+        paymentEpoch,
+        accrualStart: bond.issueDate,
+        accrualEnd: bond.maturityDate,
+        paymentDate: epochDaysToISO(paymentEpoch),
+        dayCountFraction: dcf,
+        couponRate: 0,
+        remainingPrincipalBefore: bond.faceValue,
+        couponAmount: 0,
+        principalRepayment: bond.faceValue,
+        totalCashFlow: bond.faceValue,
+      },
+    ];
+  }
+
+  const stepMonths = 12 / bond.frequency;
+  const stub = bond.stubConvention ?? 'Regular';
+  const issueCivil = parseISODate(bond.issueDate);
+  const maturityCivil = parseISODate(bond.maturityDate);
+
+  const forwardGen = stub === 'ShortLast' || stub === 'LongLast';
+  const unadjDates: number[] = [];
+
+  if (!forwardGen) {
+    // Backward schedule generation from maturityDate (standard bond convention)
+    const preserveEom = Boolean(
+      bond.endOfMonth && isEndOfMonth(maturityCivil.year, maturityCivil.month, maturityCivil.day),
+    );
+    const rev: number[] = [maturityEpoch];
+    let k = 1;
+    while (true) {
+      const prevCivil = addMonths(maturityCivil, -k * stepMonths, preserveEom);
+      const prevEpoch = daysFromCivil(prevCivil.year, prevCivil.month, prevCivil.day);
+      if (prevEpoch <= issueEpoch) {
+        break;
+      }
+      rev.push(prevEpoch);
+      k++;
+    }
+    rev.push(issueEpoch);
+    rev.reverse();
+
+    // Handle LongFirst stub: merge [0..1] and [1..2] if first period is shorter than a full period
+    if (stub === 'LongFirst' && rev.length >= 3) {
+      const firstRegularTarget = addMonths(
+        parseISODate(epochDaysToISO(rev[1])),
+        -stepMonths,
+        preserveEom,
+      );
+      const regularStart = daysFromCivil(
+        firstRegularTarget.year,
+        firstRegularTarget.month,
+        firstRegularTarget.day,
+      );
+      if (rev[0] > regularStart) {
+        rev.splice(1, 1);
+      }
+    }
+    unadjDates.push(...rev);
+  } else {
+    // Forward schedule generation from issueDate (for ShortLast / LongLast)
+    const preserveEom = Boolean(
+      bond.endOfMonth && isEndOfMonth(issueCivil.year, issueCivil.month, issueCivil.day),
+    );
+    unadjDates.push(issueEpoch);
+    let k = 1;
+    while (true) {
+      const nextCivil = addMonths(issueCivil, k * stepMonths, preserveEom);
+      const nextEpoch = daysFromCivil(nextCivil.year, nextCivil.month, nextCivil.day);
+      if (nextEpoch >= maturityEpoch) {
+        break;
+      }
+      unadjDates.push(nextEpoch);
+      k++;
+    }
+    unadjDates.push(maturityEpoch);
+
+    // Handle LongLast stub: merge penultimate & last if final period is short
+    if (stub === 'LongLast' && unadjDates.length >= 3) {
+      const n = unadjDates.length;
+      const expectedNextCivil = addMonths(
+        parseISODate(epochDaysToISO(unadjDates[n - 2])),
+        stepMonths,
+        preserveEom,
+      );
+      const expectedNextEpoch = daysFromCivil(
+        expectedNextCivil.year,
+        expectedNextCivil.month,
+        expectedNextCivil.day,
+      );
+      if (unadjDates[n - 1] < expectedNextEpoch) {
+        unadjDates.splice(n - 2, 1);
+      }
+    }
+  }
+
+  const numPeriods = unadjDates.length - 1;
+  const principalRepayments = computePrincipalSchedule(bond, unadjDates, calendar, bdc);
+
+  const sortedSteps = bond.couponSteps
+    ? [...bond.couponSteps]
+        .map((s) => ({ epoch: isoToEpochDays(s.effectiveDate), annualRate: s.annualRate }))
+        .sort((a, b) => a.epoch - b.epoch)
+    : [];
+
+  const curve =
+    bond.couponType === 'Floating' && market?.zeroCurve
+      ? new ZeroCurve(market.zeroCurve.points, market.zeroCurve.interpolation)
+      : undefined;
+  const settEpoch = market?.settlementDate ? isoToEpochDays(market.settlementDate) : issueEpoch;
+
+  let remainingMicros = toMicros(bond.faceValue);
+  const periods: GeneratedPeriod[] = new Array(numPeriods);
+
+  for (let i = 0; i < numPeriods; i++) {
+    const startEp = unadjDates[i];
+    const endEp = unadjDates[i + 1];
+    const paymentEpoch = adjustBusinessDay(endEp, bdc, calendar);
+
+    // Reference period for ACT/ACT_ICMA stub handling
+    let refStartEpoch = startEp;
+    let refEndEpoch = endEp;
+    if (bond.dayCount === 'ACT/ACT_ICMA') {
+      if (i === 0 && numPeriods > 1) {
+        const endCivil = parseISODate(epochDaysToISO(endEp));
+        const refStartCivil = addMonths(endCivil, -stepMonths, Boolean(bond.endOfMonth));
+        refStartEpoch = daysFromCivil(refStartCivil.year, refStartCivil.month, refStartCivil.day);
+      } else if (i === numPeriods - 1 && numPeriods > 1) {
+        const startCivil = parseISODate(epochDaysToISO(startEp));
+        const refEndCivil = addMonths(startCivil, stepMonths, Boolean(bond.endOfMonth));
+        refEndEpoch = daysFromCivil(refEndCivil.year, refEndCivil.month, refEndCivil.day);
+      }
+    }
+
+    const dcf = dayCountFraction(startEp, endEp, bond.dayCount, {
+      frequency: bond.frequency,
+      refStartEpoch,
+      refEndEpoch,
+    });
+
+    const couponRate = resolveCouponRate(
+      bond,
+      startEp,
+      endEp,
+      settEpoch,
+      sortedSteps,
+      curve,
+      market?.referenceIndexRate,
+    );
+
+    const remainingBefore = fromMicros(remainingMicros);
+    const principalRepayment = principalRepayments[i];
+    const couponAmount = remainingBefore * couponRate * dcf;
+    const totalCashFlow = couponAmount + principalRepayment;
+
+    periods[i] = {
+      periodIndex: i + 1,
+      unadjStartEpoch: startEp,
+      unadjEndEpoch: endEp,
+      refStartEpoch,
+      refEndEpoch,
+      paymentEpoch,
+      accrualStart: epochDaysToISO(startEp),
+      accrualEnd: epochDaysToISO(endEp),
+      paymentDate: epochDaysToISO(paymentEpoch),
+      dayCountFraction: dcf,
+      couponRate,
+      remainingPrincipalBefore: remainingBefore,
+      couponAmount,
+      principalRepayment,
+      totalCashFlow,
+    };
+
+    remainingMicros -= toMicros(principalRepayment);
+  }
+
+  return periods;
+}
+
+function resolveCouponRate(
+  bond: BondTermSheet,
+  startEp: number,
+  endEp: number,
+  settEpoch: number,
+  sortedSteps: Array<{ epoch: number; annualRate: number }>,
+  curve: ZeroCurve | undefined,
+  referenceIndexRate: number | undefined,
+): number {
+  if (bond.couponType === 'StepUp' && sortedSteps.length > 0) {
+    let activeRate = bond.couponRate;
+    for (const step of sortedSteps) {
+      if (step.epoch <= startEp) {
+        activeRate = step.annualRate;
+      } else {
+        break;
+      }
+    }
+    return activeRate;
+  }
+
+  if (bond.couponType === 'Floating') {
+    let baseRate: number;
+    if (referenceIndexRate !== undefined) {
+      baseRate = referenceIndexRate;
+    } else if (curve) {
+      const t1 = Math.max(0, (startEp - settEpoch) / 365);
+      const t2 = Math.max(t1 + 1 / 365, (endEp - settEpoch) / 365);
+      baseRate = curve.forwardRate(t1, t2);
+    } else {
+      baseRate = bond.couponRate;
+    }
+
+    let eff = baseRate + (bond.floatingSpread ?? 0);
+    if (bond.floatingFloor !== undefined) eff = Math.max(eff, bond.floatingFloor);
+    if (bond.floatingCap !== undefined) eff = Math.min(eff, bond.floatingCap);
+    return eff;
+  }
+
+  return bond.couponRate;
+}
+
+function computePrincipalSchedule(
+  bond: BondTermSheet,
+  unadjDates: readonly number[],
+  calendar: BondTermSheet['calendar'],
+  bdc: BondTermSheet['businessDayConvention'],
+): number[] {
+  const numPeriods = unadjDates.length - 1;
+  const repayments = new Array<number>(numPeriods).fill(0);
+
+  if (bond.couponType !== 'Amortizing' && (!bond.amortizationSteps || bond.amortizationSteps.length === 0)) {
+    repayments[numPeriods - 1] = bond.faceValue;
+    return repayments;
+  }
+
+  if (bond.amortizationSteps && bond.amortizationSteps.length > 0) {
+    const fractions = new Array<number>(numPeriods).fill(0);
+    const paymentEpochs = unadjDates.slice(1).map((d) => adjustBusinessDay(d, bdc, calendar ?? 'WEEKEND_ONLY'));
+
+    for (const step of bond.amortizationSteps) {
+      const targetEp = isoToEpochDays(step.date);
+      let bestIdx = numPeriods - 1;
+      let bestDist = Infinity;
+      for (let i = 0; i < numPeriods; i++) {
+        const dUnadj = Math.abs(unadjDates[i + 1] - targetEp);
+        const dPay = Math.abs(paymentEpochs[i] - targetEp);
+        const d = Math.min(dUnadj, dPay);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      fractions[bestIdx] += step.principalFraction;
+    }
+
+    const totalFrac = fractions.reduce((acc, f) => acc + f, 0);
+    if (totalFrac <= 0) {
+      throw new RangeError('Amortization step fractions must sum to a positive value.');
+    }
+    const normalized = fractions.map((f) => f / totalFrac);
+    return allocateExactMicros(bond.faceValue, normalized);
+  }
+
+  // Default Amortizing: equal principal repayment across all periods, exact micro-unit conservation
+  const equalWeights = new Array<number>(numPeriods).fill(1 / numPeriods);
+  return allocateExactMicros(bond.faceValue, equalWeights);
+}

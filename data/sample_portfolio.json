@@ -1,0 +1,140 @@
+{
+  "marketContext": {
+    "settlementDate": "2026-12-10",
+    "referenceIndexRate": 0.0665,
+    "zeroCurve": {
+      "interpolation": "LogLinearDF",
+      "points": [
+        { "tenorYears": 0.25, "zeroRate": 0.0635 },
+        { "tenorYears": 0.5, "zeroRate": 0.0648 },
+        { "tenorYears": 1.0, "zeroRate": 0.0665 },
+        { "tenorYears": 2.0, "zeroRate": 0.0688 },
+        { "tenorYears": 3.0, "zeroRate": 0.0705 },
+        { "tenorYears": 5.0, "zeroRate": 0.0725 },
+        { "tenorYears": 7.0, "zeroRate": 0.0742 },
+        { "tenorYears": 10.0, "zeroRate": 0.0758 }
+      ]
+    }
+  },
+  "bonds": [
+    {
+      "id": "YUBI-NCD-2030",
+      "name": "Yubi Infra AA+ Senior Secured NCD 8.65% 2030",
+      "faceValue": 1000,
+      "issueDate": "2025-06-15",
+      "maturityDate": "2030-06-15",
+      "couponRate": 0.0865,
+      "couponType": "Fixed",
+      "frequency": 2,
+      "dayCount": "ACT/365F",
+      "businessDayConvention": "ModifiedFollowing",
+      "calendar": "IN_MUMBAI",
+      "endOfMonth": false,
+      "stubConvention": "Regular",
+      "quote": { "mode": "yield", "value": 0.0845 }
+    },
+    {
+      "id": "IN-GSEC-2034",
+      "name": "GOI Sovereign Benchmark 7.18% 2034",
+      "faceValue": 100,
+      "issueDate": "2024-08-14",
+      "maturityDate": "2034-08-14",
+      "couponRate": 0.0718,
+      "couponType": "Fixed",
+      "frequency": 2,
+      "dayCount": "ACT/ACT_ICMA",
+      "businessDayConvention": "ModifiedFollowing",
+      "calendar": "IN_MUMBAI",
+      "stubConvention": "Regular",
+      "exDividendDays": 5,
+      "quote": { "mode": "cleanPrice", "value": 99.45 }
+    },
+    {
+      "id": "NBFC-AMORT-2029",
+      "name": "Amortizing Microfinance Tranche A 9.20% 2029",
+      "faceValue": 100000,
+      "issueDate": "2025-03-31",
+      "maturityDate": "2029-03-31",
+      "couponRate": 0.092,
+      "couponType": "Amortizing",
+      "frequency": 4,
+      "dayCount": "ACT/365F",
+      "businessDayConvention": "ModifiedFollowing",
+      "calendar": "IN_MUMBAI",
+      "endOfMonth": true,
+      "stubConvention": "Regular",
+      "quote": { "mode": "yield", "value": 0.095 }
+    },
+    {
+      "id": "CORP-STEPUP-2031",
+      "name": "Green Energy Step-Up Bond 2031",
+      "faceValue": 1000,
+      "issueDate": "2025-09-01",
+      "maturityDate": "2031-03-01",
+      "couponRate": 0.075,
+      "couponType": "StepUp",
+      "frequency": 2,
+      "dayCount": "30/360",
+      "businessDayConvention": "Following",
+      "calendar": "WEEKEND_ONLY",
+      "stubConvention": "ShortFirst",
+      "couponSteps": [
+        { "effectiveDate": "2027-03-01", "annualRate": 0.0825 },
+        { "effectiveDate": "2029-03-01", "annualRate": 0.091 }
+      ],
+      "quote": { "mode": "curve", "zSpread": 0.0145 }
+    },
+    {
+      "id": "ZERO-STRIP-2029",
+      "name": "Zero-Coupon Discount Debenture 2029",
+      "faceValue": 1000,
+      "issueDate": "2025-01-15",
+      "maturityDate": "2029-01-15",
+      "couponRate": 0,
+      "couponType": "ZeroCoupon",
+      "frequency": 0,
+      "dayCount": "ACT/365F",
+      "businessDayConvention": "ModifiedFollowing",
+      "calendar": "IN_MUMBAI",
+      "quote": { "mode": "yield", "value": 0.079 }
+    },
+    {
+      "id": "MIBOR-FRN-2028",
+      "name": "Floating Rate Institutional Note +165 bps 2028",
+      "faceValue": 1000,
+      "issueDate": "2025-04-10",
+      "maturityDate": "2028-10-10",
+      "couponRate": 0.0665,
+      "couponType": "Floating",
+      "frequency": 4,
+      "dayCount": "ACT/360",
+      "businessDayConvention": "ModifiedFollowing",
+      "calendar": "WEEKEND_ONLY",
+      "stubConvention": "Regular",
+      "floatingSpread": 0.0165,
+      "floatingFloor": 0.06,
+      "floatingCap": 0.115,
+      "quote": { "mode": "yield", "value": 0.083 }
+    }
+  ],
+  "elasticityScenario": {
+    "bondId": "YUBI-NCD-2030",
+    "targetIssuanceQuantity": 500,
+    "demandModel": {
+      "kind": "Logistic",
+      "maxQuantity": 1000,
+      "midpointPrice": 100.25,
+      "steepness": 0.35
+    },
+    "orderBookModel": {
+      "kind": "OrderBook",
+      "bids": [
+        { "investorId": "INST-MF-01", "maxYield": 0.0825, "quantity": 120 },
+        { "investorId": "INST-INS-02", "maxYield": 0.0840, "quantity": 180 },
+        { "investorId": "INST-TREASURY-03", "maxYield": 0.0855, "quantity": 240 },
+        { "investorId": "INST-WEALTH-04", "maxYield": 0.0875, "quantity": 210 },
+        { "investorId": "INST-PENSION-05", "maxYield": 0.0900, "quantity": 190 }
+      ]
+    }
+  }
+}

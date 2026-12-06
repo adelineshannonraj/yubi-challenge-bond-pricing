@@ -1,0 +1,94 @@
+# Yubi Engineering Challenge — Problem 1: High-Precision Bond Pricing Engine
+
+A deterministic, zero-external-dependency fixed-income pricing, yield-curve, and price-elasticity-of-demand engine built with native **TypeScript on Node.js 22.16.0** (`--experimental-strip-types`), pinned via `package-lock.json` and containerized via `Dockerfile`.
+
+---
+
+## One-Command Execution Routine
+
+Run the end-to-end sample evaluation, 8-invariant verification suite, and deterministic stress benchmark (completes in **~2 seconds**):
+
+```bash
+npm start
+```
+
+Equivalent routines:
+- **Makefile:** `make run`
+- **Docker:**
+  ```bash
+  docker build -t yubi-bond-pricer .
+  docker run --rm yubi-bond-pricer
+  ```
+
+### Additional Commands
+| Command | Purpose |
+|---|---|
+| `npm test` | Run all 21 automated unit, edge-case, HTTP API, and invariant tests |
+| `npm run invariants` | Run the 8-invariant verification suite across 693+ stress cases |
+| `npm run bench` | Run the 25,000-bond throughput & latency (`p50`/`p95`/`p99`) benchmark |
+| `npm run ui` | Launch the interactive Web UI workbench at `http://localhost:3000` |
+
+*(For Docker with UI exposed: `docker run --rm -p 3000:3000 yubi-bond-pricer npm run ui`)*
+
+---
+
+## Repository Architecture
+
+```text
+yubi-challenge-bond-pricing/
+├── README.md                    # Architectural execution flow & run commands
+├── SUBMISSION.md                # Technical engineering write-up (<= 800 words)
+├── Dockerfile                   # Reproducible Node 22.16.0-alpine container
+├── Makefile                     # Standard run/test/bench/ui targets
+├── package.json                 # Pinned engine & script entrypoints
+├── package-lock.json            # Strict dependency lockfile (zero external runtime deps)
+├── data/
+│   └── sample_portfolio.json    # Multi-convention bonds, spot curve, & demand bids
+├── src/
+│   ├── types.ts                 # Term-sheet, market context, & elasticity schemas
+│   ├── math/
+│   │   ├── decimal.ts           # BigInt 1e-8 micro-unit accounting & Neumaier summation
+│   │   ├── calendar.ts          # Civil epoch-day arithmetic, BDCs, EOM, IN_MUMBAI calendar
+│   │   ├── daycount.ts          # ACT/365F, ACT/360, 30/360, 30E/360, ACT/ACT_ICMA, ACT/ACT_ISDA
+│   │   └── rootfinder.ts        # Hybrid Bracketed Newton-Raphson + Bisection solver
+│   ├── engine/
+│   │   ├── curve.ts             # ZeroCurve (Linear, LogLinearDF, NaturalCubicSpline)
+│   │   ├── schedule.ts          # Fixed, Zero, StepUp, Amortizing, Floating & Stub generator
+│   │   ├── pricer.ts            # Dirty/Clean/Accrued, YTM, Z-Spread, Duration, Convexity, DV01
+│   │   └── elasticity.ts        # Constant-Elasticity, Logistic, & Order-Book clearing engine
+│   ├── invariants/
+│   │   └── verifier.ts          # 8 empirical mathematical & accounting invariants
+│   ├── benchmark/
+│   │   └── runner.ts            # Deterministic seeded stress benchmark & replay check
+│   ├── ui/
+│   │   └── index.html           # Interactive bond pricer, SVG charts, & clearing simulator
+│   ├── server.ts                # HTTP router & REST API (/api/price, /api/elasticity, etc.)
+│   └── cli.ts                   # CLI entrypoint (--eval, --bench, --invariants, --serve)
+└── tests/
+    ├── calendar_daycount.test.ts
+    ├── schedule_pricer.test.ts
+    ├── elasticity.test.ts
+    ├── invariants.test.ts
+    └── server.test.ts
+```
+
+---
+
+## Architectural Execution Flow
+
+```text
+[BondTermSheet + MarketContext]
+        │
+        ▼
+[Calendar & Day-Count Engine] ──► Civil epoch-day integer math (UTC-immune), BDC, EOM
+        │
+        ▼
+[Cash-Flow Schedule Generator] ──► Stubs (Short/Long First/Last), Step-Up, FRN,
+        │                          Hamilton exact micro-unit principal amortization
+        ▼
+[Valuation & Solver Core] ───────► Neumaier PV summation, 1e-8 BigInt Dirty/Clean parity,
+        │                          Bracketed Newton-Raphson YTM & Z-Spread, Greeks
+        ▼
+[Demand Elasticity & Clearing] ──► Q(P) models (Logistic, Power-Law, OrderBook),
+                                   Point/Arc elasticity, marginal clearing price/yield
+```
