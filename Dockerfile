@@ -3,7 +3,7 @@ FROM node:22.16.0-alpine
 WORKDIR /app
 
 COPY package.json package-lock.json tsconfig.json ./
-RUN npm ci --ignore-scripts
+RUN npm ci --omit=dev --ignore-scripts
 
 COPY data ./data
 COPY src ./src

@@ -482,6 +482,12 @@ export function priceBondByQuote(
   quote: BondQuoteInput,
 ): BondPricingResult {
   const mode = (quote as { mode?: unknown })?.mode;
+  const rawValue = (quote as { value?: unknown })?.value;
+  if ((mode === 'yield' || mode === 'cleanPrice' || mode === 'dirtyPrice') && typeof rawValue !== 'number') {
+    throw new RangeError(
+      `${mode} quote value must be a number, got ${JSON.stringify(rawValue)} (${typeof rawValue})`,
+    );
+  }
   switch (mode) {
     case 'yield':
       return priceBondFromYield(bond, market, (quote as { value: number }).value);

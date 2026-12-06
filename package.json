@@ -17,7 +17,7 @@
   "author": "Adeline Shannon Raj",
   "license": "MIT",
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "typescript": "^7.0.2"
+    "@types/node": "22.15.21",
+    "typescript": "7.0.2"
   }
 }

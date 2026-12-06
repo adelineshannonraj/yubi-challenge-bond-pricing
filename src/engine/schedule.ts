@@ -59,7 +59,23 @@ const VALID_BDCS = new Set([
 
 const VALID_CALENDARS = new Set(['WEEKEND_ONLY', 'IN_MUMBAI', 'NONE']);
 
+/**
+ * Largest faceValue for which the 1e-8 fixed-point accounting guarantee holds: dirty * 1e8 must stay
+ * below 2^53 (~9.0e15) to be exactly representable in a double, and a premium bond's dirty price can
+ * exceed its face value, so we leave headroom. Larger inputs are rejected instead of silently drifting.
+ */
+export const MAX_FACE_VALUE = 5e7;
+
 const VALID_STUBS = new Set(['Regular', 'ShortFirst', 'LongFirst', 'ShortLast', 'LongLast']);
+
+/** Parses an ISO date, naming the offending field in the error message. */
+function dateField(field: string, value: string): number {
+  try {
+    return isoToEpochDays(value);
+  } catch {
+    throw new RangeError(`${field} ${JSON.stringify(value)} is not a valid YYYY-MM-DD date`);
+  }
+}
 
 /**
  * Validates all term-sheet conventions, numeric bounds, and dates up front with field-specific errors.
@@ -109,6 +125,12 @@ export function validateBond(
   if (!(bond.faceValue > 0) || !Number.isFinite(bond.faceValue)) {
     throw new RangeError(`faceValue must be a positive finite number, got ${bond.faceValue}`);
   }
+  if (bond.faceValue > MAX_FACE_VALUE) {
+    throw new RangeError(
+      `faceValue ${bond.faceValue} exceeds the supported maximum ${MAX_FACE_VALUE}; ` +
+        `the 1e-8 accounting-parity guarantee cannot be met above this notional`,
+    );
+  }
   if (!Number.isFinite(bond.couponRate) || bond.couponRate < 0) {
     throw new RangeError(`couponRate must be a finite non-negative number, got ${bond.couponRate}`);
   }
@@ -135,8 +157,8 @@ export function validateBond(
     throw new RangeError(`floatingFloor (${bond.floatingFloor}) cannot exceed floatingCap (${bond.floatingCap})`);
   }
 
-  const issueEpoch = isoToEpochDays(bond.issueDate);
-  const maturityEpoch = isoToEpochDays(bond.maturityDate);
+  const issueEpoch = dateField('issueDate', bond.issueDate);
+  const maturityEpoch = dateField('maturityDate', bond.maturityDate);
   if (maturityEpoch <= issueEpoch) {
     throw new RangeError(`maturityDate (${bond.maturityDate}) must be strictly after issueDate (${bond.issueDate})`);
   }

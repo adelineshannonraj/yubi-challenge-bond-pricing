@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { BondTermSheet, MarketContext } from '../src/types.ts';
-import { generateCashFlowSchedule } from '../src/engine/schedule.ts';
+import { generateCashFlowSchedule, MAX_FACE_VALUE } from '../src/engine/schedule.ts';
 import {
   priceBondByQuote,
   priceBondFromCleanPrice,
@@ -275,6 +275,39 @@ describe('Bond Pricing, Ex-Dividend, Risk Greeks & Curves', () => {
           value: 1,
         }),
       /Unknown quoteMode "foo"/,
+    );
+  });
+  it('rejects face values above the supported notional ceiling instead of drifting past the parity tolerance', () => {
+    const market: MarketContext = { settlementDate: '2026-01-15' };
+    const atCeiling = priceBondFromYield({ ...sampleBond, faceValue: MAX_FACE_VALUE }, market, 0.08);
+    assert.ok(atCeiling.accountingParityError <= 1e-8);
+    assert.throws(
+      () => priceBondFromYield({ ...sampleBond, faceValue: MAX_FACE_VALUE * 2 }, market, 0.08),
+      /exceeds the supported maximum/,
+    );
+    assert.throws(
+      () => priceBondFromYield({ ...sampleBond, faceValue: 1e12 }, market, 0.08),
+      RangeError,
+    );
+  });
+
+  it('names the offending date field and rejects non-numeric quote values', () => {
+    const market: MarketContext = { settlementDate: '2026-01-15' };
+    assert.throws(
+      () => priceBondFromYield({ ...sampleBond, maturityDate: '2030-13-45' }, market, 0.08),
+      /maturityDate "2030-13-45" is not a valid YYYY-MM-DD date/,
+    );
+    assert.throws(
+      () => priceBondFromYield({ ...sampleBond, issueDate: '15/06/2025' }, market, 0.08),
+      /issueDate "15\/06\/2025" is not a valid/,
+    );
+    assert.throws(
+      () =>
+        priceBondByQuote(sampleBond, market, {
+          mode: 'yield',
+          value: '0.08' as unknown as number,
+        }),
+      /yield quote value must be a number/,
     );
   });
 });

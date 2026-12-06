@@ -24,7 +24,7 @@ Equivalent routines:
 | Command | Purpose |
 |---|---|
 | `npm start -- --input my.json` | Evaluate a custom out-of-sample portfolio JSON file + invariants + benchmark |
-| `npm test` | Run all 25 automated unit, edge-case, HTTP API, and invariant tests |
+| `npm test` | Run all 27 automated unit, edge-case, HTTP API, and invariant tests |
 | `npm run typecheck` | Run strict TypeScript static type checking (`tsc --noEmit`) |
 | `npm run invariants` | Run the 8-invariant verification suite across 693+ stress cases |
 | `npm run bench` | Run the 25,000-bond throughput & latency (`p50`/`p95`/`p99`) benchmark |
