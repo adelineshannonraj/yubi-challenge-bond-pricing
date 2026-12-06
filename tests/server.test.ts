@@ -50,7 +50,7 @@ describe('Interactive Workbench HTTP API', () => {
 
     const uiResp = await invokeRoute(handler, 'GET', '/');
     assert.equal(uiResp.status, 200);
-    assert.ok(uiResp.text.includes('Yubi High-Precision Bond Pricing'));
+    assert.ok(uiResp.text.includes('Yubi Bond Pricing'));
 
     const sampleResp = await invokeRoute(handler, 'GET', '/api/sample');
     assert.equal(sampleResp.status, 200);

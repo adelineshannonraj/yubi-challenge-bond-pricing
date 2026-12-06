@@ -3,244 +3,424 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Yubi Fixed-Income Engine — High-Precision Bond Pricer & Elasticity Workbench</title>
+  <title>Yubi Bond Pricing &amp; Elasticity Workbench</title>
   <style>
     :root {
-      --bg: #0b1020;
-      --panel: #121932;
-      --panel-alt: #182140;
-      --border: #27325a;
-      --text: #e8ecf8;
-      --muted: #98a4c7;
-      --accent: #5b8cff;
-      --accent-2: #22d3ee;
+      --bg: #090e1a;
+      --surface: #111827;
+      --surface-2: #172033;
+      --border: #243047;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #4f7cff;
+      --accent-soft: rgba(79, 124, 255, 0.14);
+      --cyan: #38bdf8;
       --good: #22c55e;
-      --warn: #f59e0b;
       --bad: #ef4444;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
     }
+
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
       font-family: var(--sans);
-      background: radial-gradient(circle at top right, #18244a 0%, var(--bg) 55%);
+      background: var(--bg);
       color: var(--text);
-      line-height: 1.45;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
     }
+
     header {
-      padding: 18px 28px;
+      padding: 16px 32px;
       border-bottom: 1px solid var(--border);
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      background: rgba(11, 16, 32, 0.85);
-      backdrop-filter: blur(8px);
+      gap: 16px;
+      background: rgba(9, 14, 26, 0.92);
+      backdrop-filter: blur(10px);
       position: sticky;
       top: 0;
       z-index: 20;
     }
+
     .brand h1 {
       margin: 0;
-      font-size: 1.15rem;
-      letter-spacing: 0.01em;
+      font-size: 1.08rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
     }
+
     .brand p {
       margin: 2px 0 0;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       color: var(--muted);
     }
+
     .tabs {
       display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .tab-btn {
-      background: var(--panel-alt);
-      color: var(--muted);
+      gap: 6px;
+      background: var(--surface);
+      padding: 4px;
+      border-radius: 10px;
       border: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
       padding: 8px 14px;
-      border-radius: 8px;
+      border-radius: 7px;
       cursor: pointer;
       font-weight: 600;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       transition: all 0.15s ease;
+      white-space: nowrap;
     }
+
+    .tab-btn:hover { color: var(--text); }
     .tab-btn.active {
       background: var(--accent);
       color: #fff;
-      border-color: var(--accent);
     }
+
     main {
-      max-width: 1440px;
+      max-width: 1380px;
       margin: 0 auto;
-      padding: 20px 24px 48px;
+      padding: 24px 32px 56px;
     }
-    .grid-2 {
+
+    .layout-split {
       display: grid;
-      grid-template-columns: 360px 1fr;
-      gap: 20px;
+      grid-template-columns: 380px minmax(0, 1fr);
+      gap: 24px;
       align-items: start;
     }
-    @media (max-width: 1024px) {
-      .grid-2 { grid-template-columns: 1fr; }
+
+    @media (max-width: 1060px) {
+      .layout-split { grid-template-columns: minmax(0, 1fr); }
     }
+
     .card {
-      background: var(--panel);
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px 18px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+      border-radius: 14px;
+      padding: 20px 22px;
+      min-width: 0;
     }
-    .card h2 {
-      margin: 0 0 12px;
-      font-size: 0.96rem;
-      color: #fff;
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 0.94rem;
+      font-weight: 650;
+      color: var(--text);
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 12px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .form-group.full { grid-column: 1 / -1; }
+
+    label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    input, select {
+      width: 100%;
+      min-width: 0;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 0.85rem;
+      font-family: var(--mono);
+      transition: border-color 0.15s ease;
+    }
+
+    input[type="range"] {
+      padding: 4px 0;
+      border: none;
+      background: transparent;
+      accent-color: var(--accent);
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    details.advanced-box {
+      grid-column: 1 / -1;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-2);
+      padding: 10px 12px;
+    }
+
+    details.advanced-box summary {
+      cursor: pointer;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+      user-select: none;
+      list-style: none;
       display: flex;
       align-items: center;
       justify-content: space-between;
     }
-    .form-grid {
+
+    details.advanced-box summary::-webkit-details-marker { display: none; }
+    details.advanced-box summary::after {
+      content: '+ Expand';
+      font-size: 0.72rem;
+      color: var(--accent);
+    }
+    details.advanced-box[open] summary::after { content: '− Hide'; }
+    details.advanced-box[open] .adv-inner {
+      margin-top: 12px;
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px 10px;
     }
-    .form-group {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .form-group.full { grid-column: 1 / -1; }
-    label {
-      font-size: 0.74rem;
-      color: var(--muted);
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
-    }
-    input, select {
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      padding: 7px 9px;
-      font-size: 0.86rem;
-      font-family: var(--mono);
-    }
-    input:focus, select:focus {
-      outline: 2px solid var(--accent);
-      border-color: transparent;
-    }
+
     .btn-primary {
-      background: linear-gradient(135deg, var(--accent), #426ef0);
+      background: var(--accent);
       color: #fff;
       border: none;
-      border-radius: 8px;
-      padding: 10px 14px;
-      font-weight: 700;
-      font-size: 0.88rem;
+      border-radius: 9px;
+      padding: 11px 16px;
+      font-weight: 650;
+      font-size: 0.86rem;
       cursor: pointer;
       width: 100%;
-      margin-top: 8px;
+      transition: filter 0.15s ease, transform 0.08s ease;
     }
-    .btn-primary:hover { filter: brightness(1.08); }
+
+    .btn-primary:hover { filter: brightness(1.1); }
+    .btn-primary:active { transform: translateY(1px); }
+
+    .btn-subtle {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-subtle:hover { border-color: var(--accent); }
+
+    .right-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 12px;
-      margin-bottom: 18px;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
     }
+
+    @media (max-width: 860px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
     .kpi {
-      background: var(--panel-alt);
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 11px 13px;
+      border-radius: 12px;
+      padding: 14px 16px;
+      min-width: 0;
     }
+
     .kpi .k-label {
-      font-size: 0.72rem;
+      font-size: 0.71rem;
       color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.04em;
+      font-weight: 600;
     }
+
     .kpi .k-val {
       font-family: var(--mono);
-      font-size: 1.15rem;
+      font-size: 1.25rem;
       font-weight: 700;
-      margin-top: 4px;
+      margin-top: 6px;
+      color: #fff;
+      white-space: nowrap;
     }
+
     .kpi .k-sub {
-      font-size: 0.74rem;
+      font-size: 0.75rem;
       color: var(--muted);
-      margin-top: 2px;
+      margin-top: 4px;
       font-family: var(--mono);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
+
+    .subview-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      gap: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 4px;
+      border-radius: 9px;
+    }
+
+    .seg-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 6px 13px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
     .charts-row {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-      margin-bottom: 18px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
     }
+
     @media (max-width: 900px) {
-      .charts-row { grid-template-columns: 1fr; }
+      .charts-row { grid-template-columns: minmax(0, 1fr); }
     }
+
     svg.chart {
       width: 100%;
-      height: 230px;
+      height: 245px;
       background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 10px;
       display: block;
     }
+
+    .table-wrap {
+      max-height: 410px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+    }
+
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.81rem;
+      font-size: 0.8rem;
       font-family: var(--mono);
     }
+
     th, td {
-      padding: 8px 10px;
+      padding: 10px 12px;
       text-align: right;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid rgba(36, 48, 71, 0.7);
+      white-space: nowrap;
     }
-    th:first-child, td:first-child, th:nth-child(2), td:nth-child(2), th:nth-child(3), td:nth-child(3) {
+
+    th:first-child, td:first-child,
+    th:nth-child(2), td:nth-child(2),
+    th:nth-child(3), td:nth-child(3) {
       text-align: left;
     }
+
     th {
       color: var(--muted);
       font-weight: 600;
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       text-transform: uppercase;
-      background: rgba(24, 33, 64, 0.7);
+      letter-spacing: 0.03em;
+      background: var(--surface-2);
       position: sticky;
       top: 0;
+      z-index: 2;
     }
-    .table-wrap {
-      max-height: 360px;
-      overflow: auto;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-    }
+
+    tbody tr:hover { background: rgba(79, 124, 255, 0.06); }
+
     .badge {
-      display: inline-block;
-      padding: 2px 8px;
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
       border-radius: 999px;
       font-size: 0.72rem;
       font-weight: 700;
       font-family: var(--mono);
+      white-space: nowrap;
     }
-    .badge.good { background: rgba(34, 197, 94, 0.16); color: var(--good); border: 1px solid rgba(34, 197, 94, 0.4); }
-    .badge.warn { background: rgba(245, 158, 11, 0.16); color: var(--warn); border: 1px solid rgba(245, 158, 11, 0.4); }
-    .badge.bad { background: rgba(239, 68, 68, 0.16); color: var(--bad); border: 1px solid rgba(239, 68, 68, 0.4); }
-    .hidden { display: none; }
-    .error-banner {
+
+    .badge.good {
+      background: rgba(34, 197, 94, 0.14);
+      color: var(--good);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+
+    .badge.bad {
       background: rgba(239, 68, 68, 0.14);
+      color: var(--bad);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+
+    .hidden { display: none !important; }
+
+    .error-banner {
+      background: rgba(239, 68, 68, 0.12);
       border: 1px solid var(--bad);
       color: #fecaca;
-      padding: 10px 14px;
-      border-radius: 8px;
-      margin-bottom: 14px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 18px;
       font-size: 0.85rem;
     }
   </style>
@@ -248,13 +428,13 @@
 <body>
   <header>
     <div class="brand">
-      <h1>Yubi High-Precision Bond Pricing &amp; Elasticity Workbench</h1>
-      <p>Deterministic Fixed-Point Accounting • Complex Term-Sheet Conventions • Demand Clearing</p>
+      <h1>Yubi Bond Pricing &amp; Elasticity Workbench</h1>
+      <p>Deterministic Fixed-Point Engine • Complex Term-Sheet Conventions • Demand Clearing</p>
     </div>
     <div class="tabs">
-      <button class="tab-btn active" data-tab="pricer">Bond Pricer &amp; Schedule</button>
-      <button class="tab-btn" data-tab="elasticity">Price Elasticity &amp; Clearing</button>
-      <button class="tab-btn" data-tab="verification">Invariants &amp; Stress Benchmark</button>
+      <button class="tab-btn active" data-tab="pricer">Bond Pricer</button>
+      <button class="tab-btn" data-tab="elasticity">Demand Elasticity</button>
+      <button class="tab-btn" data-tab="verification">Invariants &amp; Benchmark</button>
     </div>
   </header>
 
@@ -262,138 +442,162 @@
     <div id="errorBox" class="error-banner hidden"></div>
 
     <!-- TAB 1: BOND PRICER -->
-    <section id="tab-pricer" class="grid-2">
+    <section id="tab-pricer" class="layout-split">
       <div class="card">
-        <h2>
-          Term-Sheet &amp; Market Inputs
-          <span class="badge good" id="parityBadge">PARITY OK</span>
-        </h2>
+        <div class="card-header">
+          <h2 class="card-title">Instrument &amp; Quote</h2>
+          <span class="badge good" id="parityBadge">PARITY 0.0e+0</span>
+        </div>
+
         <div class="form-grid">
           <div class="form-group full">
-            <label for="presetSelect">Sample Instrument Preset</label>
+            <label for="presetSelect">Instrument Preset</label>
             <select id="presetSelect"></select>
           </div>
+
           <div class="form-group">
             <label for="faceValue">Face Value</label>
             <input id="faceValue" type="number" step="100" value="1000" />
           </div>
+
           <div class="form-group">
             <label for="couponRate">Annual Coupon (%)</label>
             <input id="couponRate" type="number" step="0.05" value="8.65" />
           </div>
-          <div class="form-group">
-            <label for="couponType">Coupon Structure</label>
-            <select id="couponType">
-              <option value="Fixed">Fixed</option>
-              <option value="ZeroCoupon">ZeroCoupon</option>
-              <option value="StepUp">StepUp</option>
-              <option value="Amortizing">Amortizing</option>
-              <option value="Floating">Floating</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="frequency">Frequency / Year</label>
-            <select id="frequency">
-              <option value="1">Annual (1)</option>
-              <option value="2" selected>Semi-Annual (2)</option>
-              <option value="4">Quarterly (4)</option>
-              <option value="12">Monthly (12)</option>
-              <option value="0">Zero (0)</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="dayCount">Day-Count Convention</label>
-            <select id="dayCount">
-              <option value="ACT/365F">ACT/365F</option>
-              <option value="ACT/360">ACT/360</option>
-              <option value="30/360">30/360</option>
-              <option value="30E/360">30E/360</option>
-              <option value="ACT/ACT_ICMA">ACT/ACT_ICMA</option>
-              <option value="ACT/ACT_ISDA">ACT/ACT_ISDA</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="bdc">Business Day Rule</label>
-            <select id="bdc">
-              <option value="ModifiedFollowing">ModifiedFollowing</option>
-              <option value="Following">Following</option>
-              <option value="Preceding">Preceding</option>
-              <option value="ModifiedPreceding">ModifiedPreceding</option>
-              <option value="Unadjusted">Unadjusted</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="calendar">Holiday Calendar</label>
-            <select id="calendar">
-              <option value="IN_MUMBAI">IN_MUMBAI</option>
-              <option value="WEEKEND_ONLY">WEEKEND_ONLY</option>
-              <option value="NONE">NONE</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="stubConvention">Stub Convention</label>
-            <select id="stubConvention">
-              <option value="Regular">Regular</option>
-              <option value="ShortFirst">ShortFirst</option>
-              <option value="LongFirst">LongFirst</option>
-              <option value="ShortLast">ShortLast</option>
-              <option value="LongLast">LongLast</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="issueDate">Issue Date</label>
-            <input id="issueDate" type="date" value="2025-06-15" />
-          </div>
-          <div class="form-group">
-            <label for="maturityDate">Maturity Date</label>
-            <input id="maturityDate" type="date" value="2030-06-15" />
-          </div>
-          <div class="form-group">
-            <label for="settlementDate">Settlement Date</label>
-            <input id="settlementDate" type="date" value="2026-12-10" />
-          </div>
-          <div class="form-group">
-            <label for="exDividendDays">Ex-Dividend Days</label>
-            <input id="exDividendDays" type="number" min="0" value="0" />
-          </div>
+
           <div class="form-group">
             <label for="quoteMode">Quote Mode</label>
             <select id="quoteMode">
               <option value="yield">YTM (%)</option>
-              <option value="cleanPrice">Clean Price (ccy)</option>
-              <option value="dirtyPrice">Dirty Price (ccy)</option>
-              <option value="curve">Zero Curve + Z-Spread (%)</option>
+              <option value="cleanPrice">Clean Price</option>
+              <option value="dirtyPrice">Dirty Price</option>
+              <option value="curve">Curve + Z-Spread</option>
             </select>
           </div>
+
           <div class="form-group">
             <label for="quoteValue" id="quoteValueLabel">Input Yield (%)</label>
             <input id="quoteValue" type="number" step="0.05" value="8.45" />
           </div>
+
           <div class="form-group full">
-            <button class="btn-primary" id="priceBtn">Compute Deterministic Price &amp; Greeks</button>
+            <label for="settlementDate">Settlement Date</label>
+            <input id="settlementDate" type="date" value="2026-12-10" />
+          </div>
+
+          <details class="advanced-box">
+            <summary>Term-Sheet &amp; Calendar Conventions</summary>
+            <div class="adv-inner">
+              <div class="form-group">
+                <label for="couponType">Coupon Type</label>
+                <select id="couponType">
+                  <option value="Fixed">Fixed</option>
+                  <option value="ZeroCoupon">ZeroCoupon</option>
+                  <option value="StepUp">StepUp</option>
+                  <option value="Amortizing">Amortizing</option>
+                  <option value="Floating">Floating</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="frequency">Frequency</label>
+                <select id="frequency">
+                  <option value="1">Annual (1)</option>
+                  <option value="2" selected>Semi-Annual (2)</option>
+                  <option value="4">Quarterly (4)</option>
+                  <option value="12">Monthly (12)</option>
+                  <option value="0">Zero (0)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="dayCount">Day-Count</label>
+                <select id="dayCount">
+                  <option value="ACT/365F">ACT/365F</option>
+                  <option value="ACT/360">ACT/360</option>
+                  <option value="30/360">30/360</option>
+                  <option value="30E/360">30E/360</option>
+                  <option value="ACT/ACT_ICMA">ACT/ACT_ICMA</option>
+                  <option value="ACT/ACT_ISDA">ACT/ACT_ISDA</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="bdc">Business Day</label>
+                <select id="bdc">
+                  <option value="ModifiedFollowing">Mod. Following</option>
+                  <option value="Following">Following</option>
+                  <option value="Preceding">Preceding</option>
+                  <option value="ModifiedPreceding">Mod. Preceding</option>
+                  <option value="Unadjusted">Unadjusted</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="calendar">Calendar</label>
+                <select id="calendar">
+                  <option value="IN_MUMBAI">IN_MUMBAI</option>
+                  <option value="WEEKEND_ONLY">WEEKEND_ONLY</option>
+                  <option value="NONE">NONE</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="stubConvention">Stub Rule</label>
+                <select id="stubConvention">
+                  <option value="Regular">Regular</option>
+                  <option value="ShortFirst">ShortFirst</option>
+                  <option value="LongFirst">LongFirst</option>
+                  <option value="ShortLast">ShortLast</option>
+                  <option value="LongLast">LongLast</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="issueDate">Issue Date</label>
+                <input id="issueDate" type="date" value="2025-06-15" />
+              </div>
+              <div class="form-group">
+                <label for="maturityDate">Maturity Date</label>
+                <input id="maturityDate" type="date" value="2030-06-15" />
+              </div>
+              <div class="form-group full">
+                <label for="exDividendDays">Ex-Dividend Window (Days)</label>
+                <input id="exDividendDays" type="number" min="0" value="0" />
+              </div>
+            </div>
+          </details>
+
+          <div class="form-group full">
+            <button class="btn-primary" id="priceBtn">Compute Price &amp; Greeks</button>
           </div>
         </div>
       </div>
 
-      <div>
+      <div class="right-stack">
         <div class="kpi-grid" id="kpiGrid"></div>
 
-        <div class="charts-row">
-          <div class="card">
-            <h2>Price-Yield Convexity Profile</h2>
-            <svg id="pyChart" class="chart" viewBox="0 0 500 230"></svg>
-          </div>
-          <div class="card">
-            <h2>Zero-Coupon Spot Curve &amp; Discount Factors</h2>
-            <svg id="zcChart" class="chart" viewBox="0 0 500 230"></svg>
+        <div class="subview-bar">
+          <div class="segmented">
+            <button class="seg-btn active" data-subview="curves">Analytics &amp; Curves</button>
+            <button class="seg-btn" data-subview="schedule">Cash-Flow Schedule (<span id="cfCountNum">0</span>)</button>
           </div>
         </div>
 
-        <div class="card">
-          <h2>
-            Deterministic Cash-Flow Schedule
+        <div id="subview-curves" class="charts-row">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Price-Yield Convexity</h2>
+            </div>
+            <svg id="pyChart" class="chart" viewBox="0 0 500 245"></svg>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Zero-Coupon Spot Curve</h2>
+            </div>
+            <svg id="zcChart" class="chart" viewBox="0 0 500 245"></svg>
+          </div>
+        </div>
+
+        <div id="subview-schedule" class="card hidden">
+          <div class="card-header">
+            <h2 class="card-title">Deterministic Cash-Flow Schedule</h2>
             <span id="cfCount" class="badge good">0 periods</span>
-          </h2>
+          </div>
           <div class="table-wrap">
             <table>
               <thead>
@@ -402,7 +606,7 @@
                   <th>Accrual Period</th>
                   <th>Pay Date</th>
                   <th>DCF</th>
-                  <th>Coupon %</th>
+                  <th>Coupon</th>
                   <th>Coupon Amt</th>
                   <th>Principal</th>
                   <th>Total CF</th>
@@ -418,104 +622,113 @@
     </section>
 
     <!-- TAB 2: PRICE ELASTICITY -->
-    <section id="tab-elasticity" class="grid-2 hidden">
+    <section id="tab-elasticity" class="layout-split hidden">
       <div class="card">
-        <h2>Issuance Demand &amp; Clearing Parameters</h2>
+        <div class="card-header">
+          <h2 class="card-title">Issuance Demand &amp; Clearing</h2>
+        </div>
         <div class="form-grid">
           <div class="form-group full">
             <label for="demandModelKind">Demand Model</label>
             <select id="demandModelKind">
               <option value="Logistic">Logistic Institutional Curve</option>
               <option value="ConstantElasticity">Constant Elasticity Power-Law</option>
-              <option value="OrderBook">Discrete Institutional Order Book</option>
+              <option value="OrderBook">Discrete Order Book</option>
             </select>
           </div>
+
           <div class="form-group full">
-            <label for="targetQuantity">Target Issuance Size: <span id="targetQtyVal">500</span> units</label>
+            <label for="targetQuantity">Target Supply: <span id="targetQtyVal">500</span> units</label>
             <input id="targetQuantity" type="range" min="100" max="950" step="10" value="500" />
           </div>
-          <div class="form-group" id="elasticityParamGroup1">
-            <label for="paramMaxQ">Max Demand / Base Q0</label>
+
+          <div class="form-group">
+            <label for="paramMaxQ">Max / Base Q0</label>
             <input id="paramMaxQ" type="number" step="50" value="1000" />
           </div>
-          <div class="form-group" id="elasticityParamGroup2">
-            <label for="paramMidP">Midpoint / Ref Price (%)</label>
+
+          <div class="form-group">
+            <label for="paramMidP">Mid / Ref Price %</label>
             <input id="paramMidP" type="number" step="0.25" value="100.25" />
           </div>
-          <div class="form-group full" id="elasticityParamGroup3">
-            <label for="paramSteep">Steepness k (Logistic) / Elasticity &epsilon; (Power)</label>
+
+          <div class="form-group full">
+            <label for="paramSteep">Steepness k / Elasticity &epsilon;</label>
             <input id="paramSteep" type="number" step="0.05" value="0.35" />
           </div>
+
           <div class="form-group full">
-            <button class="btn-primary" id="solveClearingBtn">Solve Market-Clearing Yield &amp; Elasticity</button>
+            <button class="btn-primary" id="solveClearingBtn">Solve Clearing Yield</button>
           </div>
         </div>
       </div>
 
-      <div>
+      <div class="right-stack">
         <div class="kpi-grid" id="elasticityKpis"></div>
         <div class="charts-row">
           <div class="card">
-            <h2>Demand Curve Q(P) vs Clean Price (% of Face)</h2>
-            <svg id="demandChart" class="chart" viewBox="0 0 500 230"></svg>
+            <div class="card-header">
+              <h2 class="card-title">Demand Curve Q(P) vs Clean Price %</h2>
+            </div>
+            <svg id="demandChart" class="chart" viewBox="0 0 500 245"></svg>
           </div>
           <div class="card">
-            <h2>Issuance Proceeds (P &times; Q) vs Clearing Yield</h2>
-            <svg id="proceedsChart" class="chart" viewBox="0 0 500 230"></svg>
+            <div class="card-header">
+              <h2 class="card-title">Issuance Proceeds vs Clearing Yield</h2>
+            </div>
+            <svg id="proceedsChart" class="chart" viewBox="0 0 500 245"></svg>
           </div>
         </div>
       </div>
     </section>
 
     <!-- TAB 3: INVARIANTS & BENCHMARK -->
-    <section id="tab-verification" class="hidden">
-      <div class="charts-row">
-        <div class="card">
-          <h2>
-            Mathematical Invariant Verification Suite
-            <button class="tab-btn active" id="runInvBtn">Run 8 Invariants</button>
-          </h2>
-          <div id="invSummary" style="margin-bottom: 10px; font-size: 0.85rem; color: var(--muted);">
-            Click "Run 8 Invariants" to empirically verify all accounting, YTM, convexity, day-count, and elasticity invariants.
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Invariant</th>
-                  <th>Cases</th>
-                  <th>Status</th>
-                  <th>Max Error</th>
-                </tr>
-              </thead>
-              <tbody id="invBody"></tbody>
-            </table>
-          </div>
+    <section id="tab-verification" class="charts-row hidden">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Invariant Verification (8 Suites)</h2>
+          <button class="btn-subtle" id="runInvBtn">Run Invariants</button>
         </div>
+        <div id="invSummary" style="margin-bottom: 12px; font-size: 0.82rem; color: var(--muted);">
+          Run empirical checks across 693+ randomized stress cases.
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Invariant</th>
+                <th>Cases</th>
+                <th>Status</th>
+                <th>Max Error</th>
+              </tr>
+            </thead>
+            <tbody id="invBody"></tbody>
+          </table>
+        </div>
+      </div>
 
-        <div class="card">
-          <h2>
-            High-Throughput Stress Benchmark
-            <button class="tab-btn active" id="runBenchBtn">Run Benchmark</button>
-          </h2>
-          <div id="benchSummary" style="margin-bottom: 10px; font-size: 0.85rem; color: var(--muted);">
-            Click "Run Benchmark" to measure throughput (bonds/sec) and p50/p95/p99 latencies across 5,000+ heterogeneous bonds.
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Workload</th>
-                  <th>Count</th>
-                  <th>Bonds/s</th>
-                  <th>p50 (&mu;s)</th>
-                  <th>p95 (&mu;s)</th>
-                  <th>p99 (&mu;s)</th>
-                </tr>
-              </thead>
-              <tbody id="benchBody"></tbody>
-            </table>
-          </div>
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">High-Throughput Stress Benchmark</h2>
+          <button class="btn-subtle" id="runBenchBtn">Run Benchmark</button>
+        </div>
+        <div id="benchSummary" style="margin-bottom: 12px; font-size: 0.82rem; color: var(--muted);">
+          Measure bonds/sec throughput and p50/p95/p99 latency percentiles.
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Workload</th>
+                <th>Count</th>
+                <th>Bonds/s</th>
+                <th>p50 (&mu;s)</th>
+                <th>p95 (&mu;s)</th>
+                <th>p99 (&mu;s)</th>
+              </tr>
+            </thead>
+            <tbody id="benchBody"></tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -535,7 +748,6 @@
       }
     }
 
-    // Tab switching
     document.querySelectorAll('.tabs .tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.tabs .tab-btn').forEach((b) => b.classList.remove('active'));
@@ -547,12 +759,22 @@
       });
     });
 
+    document.querySelectorAll('.segmented .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.segmented .seg-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const sv = btn.dataset.subview;
+        document.getElementById('subview-curves').classList.toggle('hidden', sv !== 'curves');
+        document.getElementById('subview-schedule').classList.toggle('hidden', sv !== 'schedule');
+      });
+    });
+
     document.getElementById('quoteMode').addEventListener('change', (e) => {
       const mode = e.target.value;
       const lbl = document.getElementById('quoteValueLabel');
       if (mode === 'yield') lbl.textContent = 'Input Yield (%)';
-      else if (mode === 'cleanPrice') lbl.textContent = 'Clean Price (Currency)';
-      else if (mode === 'dirtyPrice') lbl.textContent = 'Dirty Price (Currency)';
+      else if (mode === 'cleanPrice') lbl.textContent = 'Clean Price (ccy)';
+      else if (mode === 'dirtyPrice') lbl.textContent = 'Dirty Price (ccy)';
       else lbl.textContent = 'Z-Spread (%)';
     });
 
@@ -615,10 +837,10 @@
     function renderLineSvg(svgId, points, xKey, yKey, xFmt, yFmt, highlightPoint) {
       const svg = document.getElementById(svgId);
       if (!points || points.length < 2) {
-        svg.innerHTML = '<text x="20" y="115" fill="#98a4c7" font-size="13">No curve data</text>';
+        svg.innerHTML = '<text x="20" y="122" fill="#94a3b8" font-size="13">No curve data</text>';
         return;
       }
-      const W = 500, H = 230, padL = 56, padR = 20, padT = 18, padB = 34;
+      const W = 500, H = 245, padL = 56, padR = 22, padT = 20, padB = 34;
       const xs = points.map((p) => p[xKey]);
       const ys = points.map((p) => p[yKey]);
       const minX = Math.min(...xs), maxX = Math.max(...xs);
@@ -635,25 +857,25 @@
       for (let i = 0; i <= 4; i++) {
         const yVal = minY + ((maxY - minY) * i) / 4;
         const py = mapY(yVal);
-        grid += `<line x1="${padL}" y1="${py}" x2="${W - padR}" y2="${py}" stroke="#1f294a" stroke-width="1"/>`;
-        grid += `<text x="${padL - 6}" y="${py + 4}" text-anchor="end" fill="#98a4c7" font-size="10" font-family="monospace">${yFmt(yVal)}</text>`;
+        grid += `<line x1="${padL}" y1="${py}" x2="${W - padR}" y2="${py}" stroke="#1c263b" stroke-width="1"/>`;
+        grid += `<text x="${padL - 8}" y="${py + 4}" text-anchor="end" fill="#94a3b8" font-size="10.5" font-family="monospace">${yFmt(yVal)}</text>`;
       }
       for (let i = 0; i <= 4; i++) {
         const xVal = minX + ((maxX - minX) * i) / 4;
         const px = mapX(xVal);
-        grid += `<text x="${px}" y="${H - 10}" text-anchor="middle" fill="#98a4c7" font-size="10" font-family="monospace">${xFmt(xVal)}</text>`;
+        grid += `<text x="${px}" y="${H - 10}" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="monospace">${xFmt(xVal)}</text>`;
       }
 
       let marker = '';
       if (highlightPoint) {
         const hx = mapX(highlightPoint.x);
         const hy = mapY(highlightPoint.y);
-        marker = `<circle cx="${hx}" cy="${hy}" r="5.5" fill="#22d3ee" stroke="#0b1020" stroke-width="2"/>`;
+        marker = `<circle cx="${hx}" cy="${hy}" r="5.5" fill="#38bdf8" stroke="#090e1a" stroke-width="2"/>`;
       }
 
       svg.innerHTML = `
         ${grid}
-        <path d="${pathD}" fill="none" stroke="#5b8cff" stroke-width="2.6" stroke-linejoin="round"/>
+        <path d="${pathD}" fill="none" stroke="#4f7cff" stroke-width="2.6" stroke-linejoin="round"/>
         ${marker}
       `;
     }
@@ -676,16 +898,14 @@
 
         const p = data.pricing;
         const badge = document.getElementById('parityBadge');
-        badge.textContent = `PARITY ERR ${p.accountingParityError.toExponential(1)}`;
+        badge.textContent = `PARITY ${p.accountingParityError.toExponential(0)}`;
         badge.className = 'badge ' + (p.accountingParityError <= 1e-8 ? 'good' : 'bad');
 
         const kpis = [
-          ['Dirty Price', p.dirtyPrice.toFixed(4), `${p.dirtyPricePct.toFixed(4)}% of par`],
-          ['Clean Price', p.cleanPrice.toFixed(4), `${p.cleanPricePct.toFixed(4)}% of par`],
-          ['Accrued Interest', p.accruedInterest.toFixed(4), `Settlement ${p.settlementDate}`],
-          ['Yield to Maturity', (p.yieldToMaturity * 100).toFixed(4) + '%', p.zSpread !== undefined ? `Z-Spread ${(p.zSpread * 10000).toFixed(1)} bps` : 'Flat YTM'],
-          ['Mod / Mac Duration', p.modifiedDuration.toFixed(3) + 'y', `Macaulay ${p.macaulayDuration.toFixed(3)}y`],
-          ['Convexity & DV01', p.convexity.toFixed(2), `DV01 ${p.dv01.toFixed(4)}`],
+          ['Dirty Price', p.dirtyPrice.toFixed(4), `${p.dirtyPricePct.toFixed(2)}% of par`],
+          ['Clean Price', p.cleanPrice.toFixed(4), `Accrued ${p.accruedInterest.toFixed(4)}`],
+          ['Yield to Maturity', (p.yieldToMaturity * 100).toFixed(3) + '%', p.zSpread !== undefined ? `Z-Spread ${(p.zSpread * 10000).toFixed(1)} bps` : `${p.settlementDate}`],
+          ['Mod. Duration', p.modifiedDuration.toFixed(3) + 'y', `Conv ${p.convexity.toFixed(2)} • DV01 ${p.dv01.toFixed(4)}`],
         ];
         document.getElementById('kpiGrid').innerHTML = kpis
           .map(([l, v, s]) => `<div class="kpi"><div class="k-label">${l}</div><div class="k-val">${v}</div><div class="k-sub">${s}</div></div>`)
@@ -710,6 +930,7 @@
           (y) => (y * 100).toFixed(2) + '%',
         );
 
+        document.getElementById('cfCountNum').textContent = String(p.cashFlows.length);
         document.getElementById('cfCount').textContent = `${p.cashFlows.length} periods`;
         document.getElementById('cfBody').innerHTML = p.cashFlows
           .map((cf) => {
@@ -773,11 +994,10 @@
 
         const e = data.elasticityAtClearing;
         const kpis = [
-          ['Clearing Clean Price', data.clearingPrice.toFixed(4) + '%', `Target Qty ${data.targetQuantity}`],
-          ['Clearing Yield', (data.clearingYield * 100).toFixed(4) + '%', `Bid/Cover ${data.bidToCoverRatio.toFixed(2)}x`],
-          ['Point Elasticity', e.pointElasticity.toFixed(3), `Regime: ${e.regime}`],
-          ['Arc Elasticity (±10bp)', e.arcElasticity.toFixed(3), `Yield-Dem Elas ${e.yieldDemandElasticity.toFixed(2)}`],
-          ['Total Proceeds', e.totalProceeds.toFixed(1), `Marginal d(PQ)/dP ${e.marginalProceedsPerUnitPrice.toFixed(1)}`],
+          ['Clearing Clean', data.clearingPrice.toFixed(3) + '%', `Target ${data.targetQuantity} units`],
+          ['Clearing Yield', (data.clearingYield * 100).toFixed(3) + '%', `Bid/Cover ${data.bidToCoverRatio.toFixed(2)}x`],
+          ['Point Elasticity', e.pointElasticity.toFixed(3), `${e.regime} (Arc ${e.arcElasticity.toFixed(2)})`],
+          ['Total Proceeds', e.totalProceeds.toFixed(1), `d(PQ)/dP ${e.marginalProceedsPerUnitPrice.toFixed(1)}`],
         ];
         document.getElementById('elasticityKpis').innerHTML = kpis
           .map(([l, v, s]) => `<div class="kpi"><div class="k-label">${l}</div><div class="k-val">${v}</div><div class="k-sub">${s}</div></div>`)
@@ -812,12 +1032,12 @@
       const data = await resp.json();
       document.getElementById('invSummary').innerHTML =
         `<span class="badge ${data.allPassed ? 'good' : 'bad'}">${data.allPassed ? 'ALL PASSED' : 'FAILURE'}</span> ` +
-        `${data.totalCasesTested} test cases across ${data.totalChecks} invariant suites in ${data.elapsedMs.toFixed(1)} ms`;
+        `${data.totalCasesTested} checks across ${data.totalChecks} invariants in ${data.elapsedMs.toFixed(1)} ms`;
       document.getElementById('invBody').innerHTML = data.reports
         .map(
           (r) => `
           <tr>
-            <td style="text-align:left">${r.name}</td>
+            <td style="text-align:left; white-space:normal">${r.name}</td>
             <td>${r.casesTested}</td>
             <td><span class="badge ${r.passed ? 'good' : 'bad'}">${r.passed ? 'PASS' : 'FAIL'}</span></td>
             <td>${r.maxObservedError.toExponential(2)}</td>
@@ -830,13 +1050,13 @@
       const resp = await fetch('/api/benchmark');
       const data = await resp.json();
       document.getElementById('benchSummary').innerHTML =
-        `<span class="badge ${data.deterministicReplayMatch ? 'good' : 'bad'}">DETERMINISTIC REPLAY: ${data.deterministicReplayMatch ? 'BIT-EXACT' : 'DRIFT'}</span> ` +
+        `<span class="badge ${data.deterministicReplayMatch ? 'good' : 'bad'}">REPLAY: ${data.deterministicReplayMatch ? 'BIT-EXACT' : 'DRIFT'}</span> ` +
         `Node ${data.nodeVersion} (${data.platform})`;
       document.getElementById('benchBody').innerHTML = data.suites
         .map(
           (s) => `
           <tr>
-            <td style="text-align:left">${s.label}</td>
+            <td style="text-align:left; white-space:normal">${s.label}</td>
             <td>${s.count.toLocaleString()}</td>
             <td>${Math.round(s.throughputPerSec).toLocaleString()}</td>
             <td>${s.p50Us.toFixed(1)}</td>
