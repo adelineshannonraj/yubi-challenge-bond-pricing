@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { BondTermSheet, DemandModel, MarketContext } from '../src/types.ts';
 import { analyzeDemandElasticity, solveMarketClearing } from '../src/engine/elasticity.ts';
+import { priceBondFromCleanPrice } from '../src/engine/pricer.ts';
 
 describe('Price Elasticity of Demand & Market Clearing', () => {
   const bond: BondTermSheet = {
@@ -62,5 +63,33 @@ describe('Price Elasticity of Demand & Market Clearing', () => {
     const res = solveMarketClearing(bond, market, 300, book);
     assert.ok(Math.abs(res.clearingYield - 0.084) < 1e-8);
     assert.ok(res.bidToCoverRatio > 2.0);
+  });
+
+  it('converts OrderBook minPrice (% of face) accurately for non-100 faceValue bonds and rejects invalid inputs', () => {
+    const book: DemandModel = {
+      kind: 'OrderBook',
+      bids: [
+        { investorId: 'P1', minPrice: 101.0, quantity: 100 },
+        { investorId: 'P2', minPrice: 100.0, quantity: 200 },
+        { investorId: 'P3', minPrice: 98.5, quantity: 200 },
+      ],
+    };
+    const clearedAtPar = solveMarketClearing(bond, market, 250, book);
+    const expectedParYield = priceBondFromCleanPrice(bond, market, bond.faceValue).yieldToMaturity;
+    assert.equal(clearedAtPar.clearingPrice, 100.0);
+    assert.ok(Math.abs(clearedAtPar.clearingYield - expectedParYield) < 1e-10);
+
+    assert.throws(
+      () => solveMarketClearing(bond, market, Number.POSITIVE_INFINITY, book),
+      RangeError,
+    );
+    assert.throws(
+      () =>
+        solveMarketClearing(bond, market, 100, {
+          kind: 'OrderBook',
+          bids: [{ investorId: 'BAD', minPrice: -5, quantity: 100 }],
+        }),
+      RangeError,
+    );
   });
 });

@@ -192,4 +192,15 @@ describe('Bond Pricing, Ex-Dividend, Risk Greeks & Curves', () => {
       RangeError,
     );
   });
+
+  it('rejects non-finite and invalid numeric inputs loudly', () => {
+    const market: MarketContext = { settlementDate: '2026-01-15' };
+    assert.throws(() => priceBondFromYield(sampleBond, market, Number.POSITIVE_INFINITY), RangeError);
+    assert.throws(() => priceBondFromYield(sampleBond, market, Number.NaN), RangeError);
+    assert.throws(() => priceBondFromYield(sampleBond, market, -2.5), RangeError);
+    assert.throws(() => priceBondFromCleanPrice(sampleBond, market, Number.POSITIVE_INFINITY), RangeError);
+    assert.throws(() => priceBondFromDirtyPrice(sampleBond, market, -100), RangeError);
+    assert.throws(() => priceBondFromYield({ ...sampleBond, faceValue: 0 }, market, 0.05), RangeError);
+    assert.throws(() => priceBondFromYield({ ...sampleBond, couponRate: Number.NaN }, market, 0.05), RangeError);
+  });
 });

@@ -207,10 +207,17 @@ export function priceBondFromYield(
   bond: BondTermSheet,
   market: MarketContext,
   yieldToMaturity: number,
-  zSpread?: number,
 ): BondPricingResult {
+  if (!Number.isFinite(yieldToMaturity)) {
+    throw new RangeError(`yieldToMaturity must be finite, got ${yieldToMaturity}`);
+  }
   const prep = prepareBond(bond, market);
   const { activeFlows, compounding, accruedInterest, totalRemainingPrincipal } = prep;
+  if (1 + yieldToMaturity / compounding <= 1e-12) {
+    throw new RangeError(
+      `yieldToMaturity (${yieldToMaturity}) must be strictly greater than -compounding (-${compounding})`,
+    );
+  }
   const { dirtyPrice: rawDirty, dPdy, d2Pdy2, macaulayNumerator } = evalPriceAndDerivatives(
     activeFlows,
     yieldToMaturity,
@@ -288,7 +295,6 @@ export function priceBondFromYield(
     dirtyPricePct: roundDecimal(dirtyPrice * scalePct, 6),
     accountingParityError: parityErr,
     yieldToMaturity,
-    zSpread,
     macaulayDuration: macDur,
     modifiedDuration: modDur,
     convexity,
@@ -308,14 +314,15 @@ export function priceBondFromDirtyPrice(
   targetDirtyPrice: number,
 ): BondPricingResult {
   if (!(targetDirtyPrice > 0) || !Number.isFinite(targetDirtyPrice)) {
-    throw new RangeError(`targetDirtyPrice must be positive, got ${targetDirtyPrice}`);
+    throw new RangeError(`targetDirtyPrice must be positive and finite, got ${targetDirtyPrice}`);
   }
   const prep = prepareBond(bond, market);
   const ytm = solveYtmFromPrepared(prep, targetDirtyPrice);
   const zSpread = market.zeroCurve
     ? solveZSpreadFromPrepared(prep, new ZeroCurve(market.zeroCurve.points, market.zeroCurve.interpolation), targetDirtyPrice)
     : undefined;
-  return priceBondFromYield(bond, market, ytm, zSpread);
+  const priced = priceBondFromYield(bond, market, ytm);
+  return zSpread !== undefined ? { ...priced, zSpread } : priced;
 }
 
 /**
@@ -326,16 +333,20 @@ export function priceBondFromCleanPrice(
   market: MarketContext,
   targetCleanPrice: number,
 ): BondPricingResult {
+  if (!Number.isFinite(targetCleanPrice)) {
+    throw new RangeError(`targetCleanPrice must be finite, got ${targetCleanPrice}`);
+  }
   const prep = prepareBond(bond, market);
   const targetDirtyPrice = targetCleanPrice + prep.accruedInterest;
-  if (!(targetDirtyPrice > 0)) {
-    throw new RangeError(`Resulting dirty price must be positive (clean=${targetCleanPrice}, accrued=${prep.accruedInterest})`);
+  if (!Number.isFinite(targetDirtyPrice) || !(targetDirtyPrice > 0)) {
+    throw new RangeError(`Resulting dirty price must be positive and finite (clean=${targetCleanPrice}, accrued=${prep.accruedInterest})`);
   }
   const ytm = solveYtmFromPrepared(prep, targetDirtyPrice);
   const zSpread = market.zeroCurve
     ? solveZSpreadFromPrepared(prep, new ZeroCurve(market.zeroCurve.points, market.zeroCurve.interpolation), targetDirtyPrice)
     : undefined;
-  return priceBondFromYield(bond, market, ytm, zSpread);
+  const priced = priceBondFromYield(bond, market, ytm);
+  return zSpread !== undefined ? { ...priced, zSpread } : priced;
 }
 
 /**
@@ -347,6 +358,9 @@ export function priceBondFromCurve(
   market: MarketContext,
   zSpread = 0,
 ): BondPricingResult {
+  if (!Number.isFinite(zSpread)) {
+    throw new RangeError(`zSpread must be finite, got ${zSpread}`);
+  }
   if (!market.zeroCurve) {
     throw new Error('priceBondFromCurve requires market.zeroCurve to be specified.');
   }

@@ -39,7 +39,32 @@ export function generateCashFlowSchedule(
   market?: Pick<MarketContext, 'settlementDate' | 'zeroCurve' | 'referenceIndexRate'>,
 ): GeneratedPeriod[] {
   if (!(bond.faceValue > 0) || !Number.isFinite(bond.faceValue)) {
-    throw new RangeError(`faceValue must be positive, got ${bond.faceValue}`);
+    throw new RangeError(`faceValue must be a positive finite number, got ${bond.faceValue}`);
+  }
+  if (!Number.isFinite(bond.couponRate) || bond.couponRate < 0) {
+    throw new RangeError(`couponRate must be a finite non-negative number, got ${bond.couponRate}`);
+  }
+  if (bond.exDividendDays !== undefined && (!Number.isFinite(bond.exDividendDays) || bond.exDividendDays < 0)) {
+    throw new RangeError(`exDividendDays must be finite and >= 0, got ${bond.exDividendDays}`);
+  }
+  if (market?.referenceIndexRate !== undefined && !Number.isFinite(market.referenceIndexRate)) {
+    throw new RangeError(`referenceIndexRate must be finite, got ${market.referenceIndexRate}`);
+  }
+  if (bond.floatingSpread !== undefined && !Number.isFinite(bond.floatingSpread)) {
+    throw new RangeError(`floatingSpread must be finite, got ${bond.floatingSpread}`);
+  }
+  if (bond.floatingFloor !== undefined && !Number.isFinite(bond.floatingFloor)) {
+    throw new RangeError(`floatingFloor must be finite, got ${bond.floatingFloor}`);
+  }
+  if (bond.floatingCap !== undefined && !Number.isFinite(bond.floatingCap)) {
+    throw new RangeError(`floatingCap must be finite, got ${bond.floatingCap}`);
+  }
+  if (
+    bond.floatingFloor !== undefined &&
+    bond.floatingCap !== undefined &&
+    bond.floatingFloor > bond.floatingCap
+  ) {
+    throw new RangeError(`floatingFloor (${bond.floatingFloor}) cannot exceed floatingCap (${bond.floatingCap})`);
   }
 
   const issueEpoch = isoToEpochDays(bond.issueDate);

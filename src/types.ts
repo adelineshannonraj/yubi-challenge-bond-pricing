@@ -151,8 +151,9 @@ export interface BondPricingResult {
 
 export interface DemandBid {
   investorId: string;
-  /** Maximum yield (or minimum price) investor accepts; specify either maxYield or minPrice. */
+  /** Maximum yield (decimal, e.g., 0.085) investor accepts; specify either maxYield or minPrice. */
   maxYield?: number;
+  /** Minimum clean price (% of face value, e.g., 100.25) investor accepts; specify either maxYield or minPrice. */
   minPrice?: number;
   /** Order quantity in currency notional or bond units. */
   quantity: number;

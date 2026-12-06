@@ -17,16 +17,52 @@ interface ResolvedBid {
   quantity: number;
 }
 
+function validateDemandModel(model: DemandModel): void {
+  if (model.kind === 'ConstantElasticity') {
+    if (!Number.isFinite(model.baseQuantity) || !(model.baseQuantity > 0)) {
+      throw new RangeError(`ConstantElasticity baseQuantity must be finite and > 0, got ${model.baseQuantity}`);
+    }
+    if (!Number.isFinite(model.referencePrice) || !(model.referencePrice > 0)) {
+      throw new RangeError(`ConstantElasticity referencePrice must be finite and > 0, got ${model.referencePrice}`);
+    }
+    if (!Number.isFinite(model.elasticity)) {
+      throw new RangeError(`ConstantElasticity elasticity must be finite, got ${model.elasticity}`);
+    }
+  } else if (model.kind === 'Logistic') {
+    if (!Number.isFinite(model.maxQuantity) || !(model.maxQuantity > 0)) {
+      throw new RangeError(`Logistic maxQuantity must be finite and > 0, got ${model.maxQuantity}`);
+    }
+    if (!Number.isFinite(model.midpointPrice) || !(model.midpointPrice > 0)) {
+      throw new RangeError(`Logistic midpointPrice must be finite and > 0, got ${model.midpointPrice}`);
+    }
+    if (!Number.isFinite(model.steepness) || !(model.steepness > 0)) {
+      throw new RangeError(`Logistic steepness must be finite and > 0, got ${model.steepness}`);
+    }
+  } else if (!model.bids || model.bids.length === 0) {
+    throw new RangeError('OrderBook requires a non-empty bids array.');
+  }
+}
+
 function resolveOrderBookBids(
   bond: BondTermSheet,
   market: MarketContext,
   model: Extract<DemandModel, { kind: 'OrderBook' }>,
 ): ResolvedBid[] {
   return model.bids
-    .filter((b) => b.quantity > 0)
+    .filter((b) => {
+      if (!Number.isFinite(b.quantity) || b.quantity < 0) {
+        throw new RangeError(`DemandBid ${b.investorId} quantity must be finite and >= 0, got ${b.quantity}`);
+      }
+      return b.quantity > 0;
+    })
     .map((b) => {
       if (b.minPrice !== undefined) {
-        const priced = priceBondFromCleanPrice(bond, market, b.minPrice);
+        if (!Number.isFinite(b.minPrice) || !(b.minPrice > 0)) {
+          throw new RangeError(`DemandBid ${b.investorId} minPrice (% of face) must be finite and > 0, got ${b.minPrice}`);
+        }
+        // minPrice is quoted in % of face value; convert to faceValue currency at the pricer boundary.
+        const cleanCurrency = (b.minPrice / 100) * bond.faceValue;
+        const priced = priceBondFromCleanPrice(bond, market, cleanCurrency);
         return {
           investorId: b.investorId,
           maxPrice: b.minPrice,
@@ -35,6 +71,9 @@ function resolveOrderBookBids(
         };
       }
       if (b.maxYield !== undefined) {
+        if (!Number.isFinite(b.maxYield)) {
+          throw new RangeError(`DemandBid ${b.investorId} maxYield must be finite, got ${b.maxYield}`);
+        }
         const priced = priceBondFromYield(bond, market, b.maxYield);
         return {
           investorId: b.investorId,
@@ -57,8 +96,9 @@ export function evaluateDemandAtPrice(
   resolvedBids?: readonly ResolvedBid[],
 ): { quantity: number; dQdP: number } {
   if (!(pricePct > 0) || !Number.isFinite(pricePct)) {
-    throw new RangeError(`pricePct must be positive, got ${pricePct}`);
+    throw new RangeError(`pricePct must be positive and finite, got ${pricePct}`);
   }
+  validateDemandModel(model);
 
   switch (model.kind) {
     case 'ConstantElasticity': {
@@ -166,8 +206,9 @@ export function solveMarketClearing(
   model: DemandModel,
 ): MarketClearingResult {
   if (!(targetQuantity > 0) || !Number.isFinite(targetQuantity)) {
-    throw new RangeError(`targetQuantity must be positive, got ${targetQuantity}`);
+    throw new RangeError(`targetQuantity must be positive and finite, got ${targetQuantity}`);
   }
+  validateDemandModel(model);
 
   let bids: ResolvedBid[] | undefined;
   let clearingPrice: number;

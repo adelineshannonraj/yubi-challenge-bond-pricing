@@ -5,6 +5,7 @@ import type { BondTermSheet, DemandModel, MarketContext } from './types.ts';
 import {
   priceBondFromCleanPrice,
   priceBondFromCurve,
+  priceBondFromDirtyPrice,
   priceBondFromYield,
 } from './engine/pricer.ts';
 import { solveMarketClearing } from './engine/elasticity.ts';
@@ -17,21 +18,51 @@ const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 
 interface SampleBondEntry extends BondTermSheet {
-  quote:
+  quote?:
     | { mode: 'yield'; value: number }
     | { mode: 'cleanPrice'; value: number }
-    | { mode: 'curve'; zSpread: number };
+    | { mode: 'dirtyPrice'; value: number }
+    | { mode: 'curve'; zSpread?: number };
 }
 
 interface SamplePortfolioFile {
   marketContext: MarketContext;
   bonds: SampleBondEntry[];
-  elasticityScenario: {
-    bondId: string;
+  elasticityScenario?: {
+    bondId?: string;
     targetIssuanceQuantity: number;
-    demandModel: DemandModel;
-    orderBookModel: DemandModel;
+    demandModel?: DemandModel;
+    orderBookModel?: DemandModel;
   };
+}
+
+function parseCliArgs(argv: readonly string[]): {
+  flags: Set<string>;
+  inputPath?: string;
+} {
+  const flags = new Set<string>();
+  let inputPath: string | undefined = process.env.INPUT_FILE || undefined;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--input' || arg === '-i') {
+      const next = argv[i + 1];
+      if (!next || next.startsWith('-')) {
+        throw new Error('Missing file path after --input flag.');
+      }
+      inputPath = next;
+      i++;
+    } else if (arg.startsWith('--input=')) {
+      inputPath = arg.slice('--input='.length);
+      if (!inputPath) {
+        throw new Error('Missing file path in --input=<path>.');
+      }
+    } else if (arg.startsWith('-')) {
+      flags.add(arg);
+    } else {
+      inputPath = arg;
+    }
+  }
+  return { flags, inputPath };
 }
 
 function printSection(title: string): void {
@@ -40,25 +71,34 @@ function printSection(title: string): void {
   console.log('='.repeat(78));
 }
 
-function runSampleEvaluation(): void {
-  const samplePath = path.join(ROOT_DIR, 'data', 'sample_portfolio.json');
-  const data = JSON.parse(fs.readFileSync(samplePath, 'utf8')) as SamplePortfolioFile;
+function runSampleEvaluation(inputPath?: string): void {
+  const resolvedPath = inputPath
+    ? path.resolve(process.cwd(), inputPath)
+    : path.join(ROOT_DIR, 'data', 'sample_portfolio.json');
+  if (!fs.existsSync(resolvedPath)) {
+    throw new Error(`Input portfolio file not found: ${resolvedPath}`);
+  }
+  const data = JSON.parse(fs.readFileSync(resolvedPath, 'utf8')) as SamplePortfolioFile;
+  if (!data?.marketContext?.settlementDate || !Array.isArray(data?.bonds) || data.bonds.length === 0) {
+    throw new Error(`Invalid portfolio JSON in ${resolvedPath}: requires marketContext.settlementDate and non-empty bonds array.`);
+  }
 
-  printSection('1. SAMPLE PORTFOLIO VALUATION (COMPLEX CONVENTIONS & CURVES)');
+  printSection('1. PORTFOLIO VALUATION (COMPLEX CONVENTIONS & CURVES)');
+  console.log(`Input File:      ${resolvedPath}`);
   console.log(`Settlement Date: ${data.marketContext.settlementDate}\n`);
 
-  const pricedMap = new Map<string, ReturnType<typeof priceBondFromYield>>();
-
   for (const entry of data.bonds) {
+    const quote = entry.quote ?? { mode: 'yield' as const, value: entry.couponRate };
     let res;
-    if (entry.quote.mode === 'cleanPrice') {
-      res = priceBondFromCleanPrice(entry, data.marketContext, entry.quote.value);
-    } else if (entry.quote.mode === 'curve') {
-      res = priceBondFromCurve(entry, data.marketContext, entry.quote.zSpread);
+    if (quote.mode === 'cleanPrice') {
+      res = priceBondFromCleanPrice(entry, data.marketContext, quote.value);
+    } else if (quote.mode === 'dirtyPrice') {
+      res = priceBondFromDirtyPrice(entry, data.marketContext, quote.value);
+    } else if (quote.mode === 'curve') {
+      res = priceBondFromCurve(entry, data.marketContext, quote.zSpread ?? 0);
     } else {
-      res = priceBondFromYield(entry, data.marketContext, entry.quote.value);
+      res = priceBondFromYield(entry, data.marketContext, quote.value);
     }
-    pricedMap.set(entry.id, res);
 
     console.log(
       [
@@ -75,34 +115,41 @@ function runSampleEvaluation(): void {
     );
   }
 
-  printSection('2. PRICE ELASTICITY OF DEMAND & ISSUANCE CLEARING');
-  const targetBond = data.bonds.find((b) => b.id === data.elasticityScenario.bondId) ?? data.bonds[0];
+  if (data.elasticityScenario) {
+    printSection('2. PRICE ELASTICITY OF DEMAND & ISSUANCE CLEARING');
+    const targetBond =
+      data.bonds.find((b) => b.id === data.elasticityScenario?.bondId) ?? data.bonds[0];
 
-  const logisticClearing = solveMarketClearing(
-    targetBond,
-    data.marketContext,
-    data.elasticityScenario.targetIssuanceQuantity,
-    data.elasticityScenario.demandModel,
-  );
-  console.log(
-    `[Logistic Demand] Target=${logisticClearing.targetQuantity} | Clearing Clean=${logisticClearing.clearingPrice.toFixed(4)}% | ` +
-      `Clearing YTM=${(logisticClearing.clearingYield * 100).toFixed(4)}% | ` +
-      `Point Elasticity=${logisticClearing.elasticityAtClearing.pointElasticity.toFixed(3)} (${logisticClearing.elasticityAtClearing.regime}) | ` +
-      `Bid/Cover=${logisticClearing.bidToCoverRatio.toFixed(2)}x`,
-  );
+    if (data.elasticityScenario.demandModel) {
+      const logisticClearing = solveMarketClearing(
+        targetBond,
+        data.marketContext,
+        data.elasticityScenario.targetIssuanceQuantity,
+        data.elasticityScenario.demandModel,
+      );
+      console.log(
+        `[Demand Model] Target=${logisticClearing.targetQuantity} | Clearing Clean=${logisticClearing.clearingPrice.toFixed(4)}% | ` +
+          `Clearing YTM=${(logisticClearing.clearingYield * 100).toFixed(4)}% | ` +
+          `Point Elasticity=${logisticClearing.elasticityAtClearing.pointElasticity.toFixed(3)} (${logisticClearing.elasticityAtClearing.regime}) | ` +
+          `Bid/Cover=${logisticClearing.bidToCoverRatio.toFixed(2)}x`,
+      );
+    }
 
-  const bookClearing = solveMarketClearing(
-    targetBond,
-    data.marketContext,
-    data.elasticityScenario.targetIssuanceQuantity,
-    data.elasticityScenario.orderBookModel,
-  );
-  console.log(
-    `[OrderBook Auction] Target=${bookClearing.targetQuantity} | Clearing Clean=${bookClearing.clearingPrice.toFixed(4)}% | ` +
-      `Clearing YTM=${(bookClearing.clearingYield * 100).toFixed(4)}% | ` +
-      `Arc Elasticity=${bookClearing.elasticityAtClearing.arcElasticity.toFixed(3)} (${bookClearing.elasticityAtClearing.regime}) | ` +
-      `Bid/Cover=${bookClearing.bidToCoverRatio.toFixed(2)}x`,
-  );
+    if (data.elasticityScenario.orderBookModel) {
+      const bookClearing = solveMarketClearing(
+        targetBond,
+        data.marketContext,
+        data.elasticityScenario.targetIssuanceQuantity,
+        data.elasticityScenario.orderBookModel,
+      );
+      console.log(
+        `[OrderBook Auction] Target=${bookClearing.targetQuantity} | Clearing Clean=${bookClearing.clearingPrice.toFixed(4)}% | ` +
+          `Clearing YTM=${(bookClearing.clearingYield * 100).toFixed(4)}% | ` +
+          `Arc Elasticity=${bookClearing.elasticityAtClearing.arcElasticity.toFixed(3)} (${bookClearing.elasticityAtClearing.regime}) | ` +
+          `Bid/Cover=${bookClearing.bidToCoverRatio.toFixed(2)}x`,
+      );
+    }
+  }
 }
 
 function runInvariantsCli(): boolean {
@@ -137,19 +184,19 @@ function runBenchCli(yieldCount = 10000, ytmCount = 3000): void {
   }
 }
 
-const args = new Set(process.argv.slice(2));
+const { flags, inputPath } = parseCliArgs(process.argv.slice(2));
 
-if (args.has('--serve')) {
+if (flags.has('--serve')) {
   startServer();
-} else if (args.has('--invariants')) {
+} else if (flags.has('--invariants')) {
   const ok = runInvariantsCli();
   if (!ok) process.exit(1);
-} else if (args.has('--bench')) {
+} else if (flags.has('--bench')) {
   runBenchCli(25000, 6000);
 } else {
-  // Default (--eval): end-to-end sample evaluation + invariants + stress benchmark
+  // Default (--eval): end-to-end portfolio evaluation + invariants + stress benchmark
   const tStart = performance.now();
-  runSampleEvaluation();
+  runSampleEvaluation(inputPath);
   const ok = runInvariantsCli();
   runBenchCli(10000, 3000);
   const totalSec = ((performance.now() - tStart) / 1000).toFixed(2);

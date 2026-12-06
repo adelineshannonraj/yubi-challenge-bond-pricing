@@ -17,7 +17,15 @@ export class ZeroCurve {
     }
 
     const sorted = [...points]
-      .map((p) => ({ tenorYears: p.tenorYears, zeroRate: p.zeroRate }))
+      .map((p) => {
+        if (!Number.isFinite(p.tenorYears) || p.tenorYears < 0) {
+          throw new RangeError(`ZeroCurve tenorYears must be finite and >= 0, got ${p.tenorYears}`);
+        }
+        if (!Number.isFinite(p.zeroRate)) {
+          throw new RangeError(`ZeroCurve zeroRate must be finite, got ${p.zeroRate}`);
+        }
+        return { tenorYears: p.tenorYears, zeroRate: p.zeroRate };
+      })
       .sort((a, b) => a.tenorYears - b.tenorYears);
 
     for (let i = 1; i < sorted.length; i++) {
@@ -35,6 +43,9 @@ export class ZeroCurve {
 
   /** Returns the continuously-compounded zero rate r(t) at tenor `t` years. */
   zeroRate(t: number): number {
+    if (!Number.isFinite(t)) {
+      throw new RangeError(`ZeroCurve tenor t must be finite, got ${t}`);
+    }
     if (t <= 0) return this.rates[0];
     const n = this.tenors.length;
     if (n === 1 || t <= this.tenors[0]) return this.rates[0];
@@ -71,6 +82,9 @@ export class ZeroCurve {
    * Returns discount factor DF(t) = exp(-(r(t) + spread) * t) for continuous zero curve + Z-spread.
    */
   discountFactor(t: number, zSpread = 0): number {
+    if (!Number.isFinite(t) || !Number.isFinite(zSpread)) {
+      throw new RangeError(`discountFactor requires finite t and zSpread (got t=${t}, zSpread=${zSpread})`);
+    }
     if (t <= 0) return 1.0;
     if (this.method === 'LogLinearDF' && t >= this.tenors[0] && t <= this.tenors[this.tenors.length - 1] && this.tenors.length > 1) {
       const idx = findInterval(this.tenors, t);
