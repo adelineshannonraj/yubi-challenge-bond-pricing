@@ -92,3 +92,20 @@ yubi-challenge-bond-pricing/
 [Demand Elasticity & Clearing] ──► Q(P) models (Logistic, Power-Law, OrderBook),
                                    Point/Arc elasticity, marginal clearing price/yield
 ```
+
+---
+
+## Interactive Workbench UI (`npm run ui`)
+
+### 1. Bond Pricer & Yield Curves
+![Bond Pricer and Yield Curves](docs/ui-bond-pricer.png)
+
+### 2. Term-Sheet Conventions & Cash-Flow Schedule
+![Term-Sheet Conventions and Cash-Flow Schedule](docs/ui-cashflow-schedule.jpg)
+
+### 3. Price Elasticity of Demand & Market Clearing
+![Price Elasticity of Demand and Market Clearing](docs/ui-demand-elasticity.png)
+
+### 4. Empirical Invariants & Stress Benchmark
+![Empirical Invariants and Stress Benchmark](docs/ui-invariants-benchmark.png)
+
