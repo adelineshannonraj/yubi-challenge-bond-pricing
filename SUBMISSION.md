@@ -2,7 +2,7 @@
 **Candidate Name:** Adeline Shannon Raj  
 **Institution & Roll Identifier:** VIT | 23BCE7806  
 **GitHub Repository Link:** https://github.com/adelineshannonraj/yubi-challenge-bond-pricing  
-**Target Commit Hash:** `1452f1cef836ca6a94bc0c4713d65fe973ac1ddc`  
+**Target Commit Hash:** `df4c9fd3abd4fd25c36f6750a23c3db255fe31d5`  
 
 ---
 
@@ -49,7 +49,7 @@ Measured via `npm run bench` (Node `v22.16.0`, `win32/x64`, seed `424242`):
 - **Yield -> Schedule & Greeks (`N=25,000`):** `22,369 bonds/s` | `p50=22.3 µs`, `p95=156.3 µs`, `p99=301.2 µs`
 - **Clean Price -> YTM & Z-Spread (`N=6,000`):** `8,259 bonds/s` | `p50=64.9 µs`, `p95=440.8 µs`, `p99=707.2 µs`
 - **Zero-Curve Discounting (`N=6,000`):** `14,832 bonds/s` | `p50=36.0 µs`, `p95=244.2 µs`, `p99=398.7 µs`
-- **Replay:** `BIT-EXACT MATCH` across repeated runs; `npm test` passes 21/21 tests (`~2.0s`).
+- **Replay:** `BIT-EXACT MATCH` across repeated runs; `npm test` passes 23/23 tests (`~2.2s`).
 
 ## 7. Trade-Off Analysis & Scalability Limits
 - **Trade-Off:** Returning explicit `CashFlowPeriod[]` objects prioritizes auditability over compact memory layout.
