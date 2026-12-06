@@ -2,7 +2,7 @@
 **Candidate Name:** Adeline Shannon Raj  
 **Institution & Roll Identifier:** VIT | 23BCE7806  
 **GitHub Repository Link:** https://github.com/adelineshannonraj/yubi-challenge-bond-pricing  
-**Target Commit Hash:** `df4c9fd3abd4fd25c36f6750a23c3db255fe31d5`  
+**Target Commit Hash:** `6157b6245b11c6d75f5650946290bef2931afff2`  
 
 ---
 
@@ -33,7 +33,7 @@ A self-contained Web UI (`src/ui/index.html`, served by `src/server.ts`) provide
 
 ## 5. Invariants, Concurrency & Edge Conditions
 Eight automated invariants (`src/invariants/verifier.ts`) verify 693+ seeded stress cases:
-1. **Accounting Parity:** `|toMicros(Dirty) - (toMicros(Clean) + toMicros(Accrued))| <= 1e-8`.
+1. **Accounting Parity:** `|toMicros(Dirty) - (toMicros(Clean) + toMicros(Accrued))| <= 1e-8` (holds strictly up to `~9e7` face value due to IEEE-754 53-bit `double` ULP limits).
 2. **YTM Round-Trip:** `Price(YTM(P)) = P` within `1e-7` (including `-1%` negative yields).
 3. **Monotonicity & Convexity:** Strict $P(y_1) > P(y_2)$ and Jensen midpoint convexity.
 4. **Principal Conservation:** $\sum \text{PrincipalRepayments} = \text{FaceValue}$ (`<= 1e-8`, tested on prime 7-period amortization).
@@ -49,7 +49,7 @@ Measured via `npm run bench` (Node `v22.16.0`, `win32/x64`, seed `424242`):
 - **Yield -> Schedule & Greeks (`N=25,000`):** `22,369 bonds/s` | `p50=22.3 µs`, `p95=156.3 µs`, `p99=301.2 µs`
 - **Clean Price -> YTM & Z-Spread (`N=6,000`):** `8,259 bonds/s` | `p50=64.9 µs`, `p95=440.8 µs`, `p99=707.2 µs`
 - **Zero-Curve Discounting (`N=6,000`):** `14,832 bonds/s` | `p50=36.0 µs`, `p95=244.2 µs`, `p99=398.7 µs`
-- **Replay:** `BIT-EXACT MATCH` across repeated runs; `npm test` passes 23/23 tests (`~2.2s`).
+- **Replay:** `BIT-EXACT MATCH` across repeated runs; `npm run typecheck` (`tsc --noEmit`) and `npm test` (25/25) pass cleanly.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 - **Trade-Off:** Returning explicit `CashFlowPeriod[]` objects prioritizes auditability over compact memory layout.
