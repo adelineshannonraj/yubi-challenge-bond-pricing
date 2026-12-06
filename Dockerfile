@@ -2,7 +2,7 @@ FROM node:22.16.0-alpine
 
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json tsconfig.json ./
 RUN npm ci --ignore-scripts
 
 COPY data ./data

@@ -9,10 +9,15 @@
   "scripts": {
     "start": "node --no-warnings --experimental-strip-types src/cli.ts --eval",
     "test": "node --no-warnings --experimental-strip-types --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
     "bench": "node --no-warnings --experimental-strip-types src/cli.ts --bench",
     "invariants": "node --no-warnings --experimental-strip-types src/cli.ts --invariants",
     "ui": "node --no-warnings --experimental-strip-types src/server.ts"
   },
   "author": "Adeline Shannon Raj",
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
 }

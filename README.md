@@ -24,7 +24,8 @@ Equivalent routines:
 | Command | Purpose |
 |---|---|
 | `npm start -- --input my.json` | Evaluate a custom out-of-sample portfolio JSON file + invariants + benchmark |
-| `npm test` | Run all 23 automated unit, edge-case, HTTP API, and invariant tests |
+| `npm test` | Run all 25 automated unit, edge-case, HTTP API, and invariant tests |
+| `npm run typecheck` | Run strict TypeScript static type checking (`tsc --noEmit`) |
 | `npm run invariants` | Run the 8-invariant verification suite across 693+ stress cases |
 | `npm run bench` | Run the 25,000-bond throughput & latency (`p50`/`p95`/`p99`) benchmark |
 | `npm run ui` | Launch the interactive Web UI workbench at `http://localhost:3000` |
@@ -63,8 +64,9 @@ yubi-challenge-bond-pricing/
 │   │   └── runner.ts            # Deterministic seeded stress benchmark & replay check
 │   ├── ui/
 │   │   └── index.html           # Interactive bond pricer, SVG charts, & clearing simulator
-│   ├── server.ts                # HTTP router & REST API (/api/price, /api/elasticity, etc.)
-│   └── cli.ts                   # CLI entrypoint (--eval, --bench, --invariants, --serve)
+│   ├── server.ts                # HTTP router, 1 MiB body guard, & worker-thread offload
+│   ├── worker.ts                # Worker-thread runner for invariants & benchmarks
+│   └── cli.ts                   # CLI entrypoint (--eval, --input, --bench, --invariants)
 └── tests/
     ├── calendar_daycount.test.ts
     ├── schedule_pricer.test.ts

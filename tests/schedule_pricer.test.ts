@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { BondTermSheet, MarketContext } from '../src/types.ts';
 import { generateCashFlowSchedule } from '../src/engine/schedule.ts';
 import {
+  priceBondByQuote,
   priceBondFromCleanPrice,
   priceBondFromCurve,
   priceBondFromDirtyPrice,
@@ -202,5 +203,78 @@ describe('Bond Pricing, Ex-Dividend, Risk Greeks & Curves', () => {
     assert.throws(() => priceBondFromDirtyPrice(sampleBond, market, -100), RangeError);
     assert.throws(() => priceBondFromYield({ ...sampleBond, faceValue: 0 }, market, 0.05), RangeError);
     assert.throws(() => priceBondFromYield({ ...sampleBond, couponRate: Number.NaN }, market, 0.05), RangeError);
+  });
+
+  it('rejects invalid frequency, unknown dayCount/couponType/BDC/calendar, and unknown quoteMode with field names', () => {
+    const market: MarketContext = { settlementDate: '2026-01-15' };
+
+    assert.throws(
+      () =>
+        priceBondFromYield(
+          { ...sampleBond, couponType: 'Fixed', frequency: 0 },
+          market,
+          0.08,
+        ),
+      /frequency 0.*ZeroCoupon/i,
+    );
+
+    assert.throws(
+      () =>
+        priceBondFromYield(
+          { ...sampleBond, frequency: 7 as unknown as BondTermSheet['frequency'] },
+          market,
+          0.08,
+        ),
+      /Invalid frequency 7/i,
+    );
+
+    assert.throws(
+      () =>
+        priceBondFromYield(
+          { ...sampleBond, dayCount: 'ACT/999' as unknown as BondTermSheet['dayCount'] },
+          market,
+          0.08,
+        ),
+      /Invalid dayCount "ACT\/999"/,
+    );
+
+    assert.throws(
+      () =>
+        priceBondFromYield(
+          { ...sampleBond, couponType: 'Convertible' as unknown as BondTermSheet['couponType'] },
+          market,
+          0.08,
+        ),
+      /Invalid couponType "Convertible"/,
+    );
+
+    assert.throws(
+      () =>
+        priceBondFromYield(
+          { ...sampleBond, businessDayConvention: 'RandomBDC' as unknown as BondTermSheet['businessDayConvention'] },
+          market,
+          0.08,
+        ),
+      /Invalid businessDayConvention "RandomBDC"/,
+    );
+
+    assert.throws(
+      () =>
+        priceBondFromYield(
+          { ...sampleBond, calendar: 'US_NYSE' as unknown as BondTermSheet['calendar'] },
+          market,
+          0.08,
+        ),
+      /Invalid calendar "US_NYSE"/,
+    );
+
+    assert.throws(
+      () =>
+        priceBondByQuote(sampleBond, market, {
+          mode: 'foo' as unknown as 'yield',
+          value: 1,
+        }),
+      /Unknown quoteMode "foo"/,
+    );
   });
 });

@@ -3,10 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BondTermSheet, DemandModel, MarketContext } from './types.ts';
 import {
-  priceBondFromCleanPrice,
-  priceBondFromCurve,
-  priceBondFromDirtyPrice,
-  priceBondFromYield,
+  priceBondByQuote,
+  type BondQuoteInput,
 } from './engine/pricer.ts';
 import { solveMarketClearing } from './engine/elasticity.ts';
 import { runInvariantSuite } from './invariants/verifier.ts';
@@ -18,11 +16,7 @@ const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 
 interface SampleBondEntry extends BondTermSheet {
-  quote?:
-    | { mode: 'yield'; value: number }
-    | { mode: 'cleanPrice'; value: number }
-    | { mode: 'dirtyPrice'; value: number }
-    | { mode: 'curve'; zSpread?: number };
+  quote?: BondQuoteInput;
 }
 
 interface SamplePortfolioFile {
@@ -71,7 +65,7 @@ function printSection(title: string): void {
   console.log('='.repeat(78));
 }
 
-function runSampleEvaluation(inputPath?: string): void {
+export function runPortfolioEvaluation(inputPath?: string): boolean {
   const resolvedPath = inputPath
     ? path.resolve(process.cwd(), inputPath)
     : path.join(ROOT_DIR, 'data', 'sample_portfolio.json');
@@ -87,38 +81,49 @@ function runSampleEvaluation(inputPath?: string): void {
   console.log(`Input File:      ${resolvedPath}`);
   console.log(`Settlement Date: ${data.marketContext.settlementDate}\n`);
 
-  for (const entry of data.bonds) {
-    const quote = entry.quote ?? { mode: 'yield' as const, value: entry.couponRate };
-    let res;
-    if (quote.mode === 'cleanPrice') {
-      res = priceBondFromCleanPrice(entry, data.marketContext, quote.value);
-    } else if (quote.mode === 'dirtyPrice') {
-      res = priceBondFromDirtyPrice(entry, data.marketContext, quote.value);
-    } else if (quote.mode === 'curve') {
-      res = priceBondFromCurve(entry, data.marketContext, quote.zSpread ?? 0);
-    } else {
-      res = priceBondFromYield(entry, data.marketContext, quote.value);
-    }
+  let failedBonds = 0;
+  const validBonds: SampleBondEntry[] = [];
 
-    console.log(
-      [
-        `${entry.id.padEnd(18)}`,
-        `${entry.couponType.padEnd(10)}`,
-        `${entry.dayCount.padEnd(12)}`,
-        `Clean=${res.cleanPrice.toFixed(4).padStart(10)}`,
-        `Accr=${res.accruedInterest.toFixed(4).padStart(8)}`,
-        `Dirty=${res.dirtyPrice.toFixed(4).padStart(10)}`,
-        `YTM=${(res.yieldToMaturity * 100).toFixed(3)}%`,
-        `ModDur=${res.modifiedDuration.toFixed(2)}y`,
-        `ParityErr=${res.accountingParityError.toExponential(0)}`,
-      ].join(' | '),
-    );
+  for (const entry of data.bonds) {
+    const bondId = entry?.id || '(unknown)';
+    try {
+      const quote: BondQuoteInput = entry.quote ?? { mode: 'yield', value: entry.couponRate };
+      const res = priceBondByQuote(entry, data.marketContext, quote);
+      validBonds.push(entry);
+
+      const parityLabel =
+        res.accountingParityError > 1e-8
+          ? `PARITY BREACH (${res.accountingParityError.toExponential(2)})`
+          : `ParityErr=${res.accountingParityError.toExponential(0)}`;
+
+      console.log(
+        [
+          `${entry.id.padEnd(18)}`,
+          `${entry.couponType.padEnd(10)}`,
+          `${entry.dayCount.padEnd(12)}`,
+          `Clean=${res.cleanPrice.toFixed(4).padStart(10)}`,
+          `Accr=${res.accruedInterest.toFixed(4).padStart(8)}`,
+          `Dirty=${res.dirtyPrice.toFixed(4).padStart(10)}`,
+          `YTM=${(res.yieldToMaturity * 100).toFixed(3)}%`,
+          `ModDur=${res.modifiedDuration.toFixed(2)}y`,
+          parityLabel,
+        ].join(' | '),
+      );
+    } catch (err) {
+      failedBonds++;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`ERROR ${bondId}: ${msg}`);
+    }
   }
 
-  if (data.elasticityScenario) {
+  if (failedBonds > 0) {
+    console.error(`\nPortfolio summary: ${failedBonds} bond(s) failed validation/pricing.`);
+  }
+
+  if (data.elasticityScenario && validBonds.length > 0) {
     printSection('2. PRICE ELASTICITY OF DEMAND & ISSUANCE CLEARING');
     const targetBond =
-      data.bonds.find((b) => b.id === data.elasticityScenario?.bondId) ?? data.bonds[0];
+      validBonds.find((b) => b.id === data.elasticityScenario?.bondId) ?? validBonds[0];
 
     if (data.elasticityScenario.demandModel) {
       const logisticClearing = solveMarketClearing(
@@ -150,6 +155,8 @@ function runSampleEvaluation(inputPath?: string): void {
       );
     }
   }
+
+  return failedBonds === 0;
 }
 
 function runInvariantsCli(): boolean {
@@ -184,22 +191,30 @@ function runBenchCli(yieldCount = 10000, ytmCount = 3000): void {
   }
 }
 
-const { flags, inputPath } = parseCliArgs(process.argv.slice(2));
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  try {
+    const { flags, inputPath } = parseCliArgs(process.argv.slice(2));
 
-if (flags.has('--serve')) {
-  startServer();
-} else if (flags.has('--invariants')) {
-  const ok = runInvariantsCli();
-  if (!ok) process.exit(1);
-} else if (flags.has('--bench')) {
-  runBenchCli(25000, 6000);
-} else {
-  // Default (--eval): end-to-end portfolio evaluation + invariants + stress benchmark
-  const tStart = performance.now();
-  runSampleEvaluation(inputPath);
-  const ok = runInvariantsCli();
-  runBenchCli(10000, 3000);
-  const totalSec = ((performance.now() - tStart) / 1000).toFixed(2);
-  console.log(`\nEnd-to-end execution completed in ${totalSec}s.`);
-  if (!ok) process.exit(1);
+    if (flags.has('--serve')) {
+      startServer();
+    } else if (flags.has('--invariants')) {
+      const ok = runInvariantsCli();
+      if (!ok) process.exit(1);
+    } else if (flags.has('--bench')) {
+      runBenchCli(25000, 6000);
+    } else {
+      // Default (--eval): end-to-end portfolio evaluation + invariants + stress benchmark
+      const tStart = performance.now();
+      const portfolioOk = runPortfolioEvaluation(inputPath);
+      const invariantsOk = runInvariantsCli();
+      runBenchCli(10000, 3000);
+      const totalSec = ((performance.now() - tStart) / 1000).toFixed(2);
+      console.log(`\nEnd-to-end execution completed in ${totalSec}s.`);
+      if (!portfolioOk || !invariantsOk) process.exit(1);
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`CLI Error: ${msg}`);
+    process.exit(1);
+  }
 }

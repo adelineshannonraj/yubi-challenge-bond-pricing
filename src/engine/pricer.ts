@@ -467,6 +467,39 @@ export function priceBondFromCurve(
   };
 }
 
+export type BondQuoteInput =
+  | { mode: 'yield'; value: number }
+  | { mode: 'cleanPrice'; value: number }
+  | { mode: 'dirtyPrice'; value: number }
+  | { mode: 'curve'; zSpread?: number; value?: number };
+
+/**
+ * Dispatches bond valuation strictly by quote mode, rejecting unknown quote modes loudly.
+ */
+export function priceBondByQuote(
+  bond: BondTermSheet,
+  market: MarketContext,
+  quote: BondQuoteInput,
+): BondPricingResult {
+  const mode = (quote as { mode?: unknown })?.mode;
+  switch (mode) {
+    case 'yield':
+      return priceBondFromYield(bond, market, (quote as { value: number }).value);
+    case 'cleanPrice':
+      return priceBondFromCleanPrice(bond, market, (quote as { value: number }).value);
+    case 'dirtyPrice':
+      return priceBondFromDirtyPrice(bond, market, (quote as { value: number }).value);
+    case 'curve': {
+      const q = quote as { zSpread?: number; value?: number };
+      return priceBondFromCurve(bond, market, q.zSpread ?? q.value ?? 0);
+    }
+    default:
+      throw new RangeError(
+        `Unknown quoteMode "${String(mode)}" for bond ${bond.id}; expected yield, cleanPrice, dirtyPrice, or curve`,
+      );
+  }
+}
+
 function solveYtmFromPrepared(prep: PreparedBondData, targetDirtyPrice: number): number {
   const m = prep.compounding;
   const lowerMin = -0.95 * m + 1e-5;

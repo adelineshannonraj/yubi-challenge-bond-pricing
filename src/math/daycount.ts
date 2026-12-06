@@ -52,7 +52,7 @@ export function dayCountFraction(
       const freq = ctx.frequency ?? 2;
       const refStart = ctx.refStartEpoch;
       const refEnd = ctx.refEndEpoch;
-      if (!freq || freq === 0 || refStart === undefined || refEnd === undefined || refEnd <= refStart) {
+      if (!freq || refStart === undefined || refEnd === undefined || refEnd <= refStart) {
         return actActIsda(startEpoch, endEpoch);
       }
       return (endEpoch - startEpoch) / (freq * (refEnd - refStart));

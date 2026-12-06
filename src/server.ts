@@ -2,27 +2,54 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import type { BondTermSheet, DemandModel, MarketContext } from './types.ts';
 import {
-  priceBondFromCleanPrice,
-  priceBondFromCurve,
-  priceBondFromDirtyPrice,
+  priceBondByQuote,
   priceBondFromYield,
+  type BondQuoteInput,
 } from './engine/pricer.ts';
 import { ZeroCurve } from './engine/curve.ts';
 import { solveMarketClearing } from './engine/elasticity.ts';
-import { runInvariantSuite } from './invariants/verifier.ts';
-import { runStressBenchmark } from './benchmark/runner.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
+const MAX_BODY_BYTES = 1_048_576; // 1 MiB request body limit
 
-function readJsonBody<T>(req: http.IncomingMessage): Promise<T> {
+class PayloadTooLargeError extends Error {
+  constructor(limitBytes: number) {
+    super(`Request body exceeds ${limitBytes} byte limit`);
+    this.name = 'PayloadTooLargeError';
+  }
+}
+
+function readJsonBody<T>(req: http.IncomingMessage, maxBytes = MAX_BODY_BYTES): Promise<T> {
   return new Promise((resolve, reject) => {
+    const contentLen = Number(req.headers?.['content-length']);
+    if (Number.isFinite(contentLen) && contentLen > maxBytes) {
+      reject(new PayloadTooLargeError(maxBytes));
+      return;
+    }
+
     const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    let totalBytes = 0;
+    let settled = false;
+
+    req.on('data', (chunk: Buffer) => {
+      if (settled) return;
+      totalBytes += chunk.length;
+      if (totalBytes > maxBytes) {
+        settled = true;
+        req.destroy?.();
+        reject(new PayloadTooLargeError(maxBytes));
+        return;
+      }
+      chunks.push(chunk);
+    });
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
       try {
         const raw = Buffer.concat(chunks).toString('utf8');
         resolve((raw ? JSON.parse(raw) : {}) as T);
@@ -30,7 +57,37 @@ function readJsonBody<T>(req: http.IncomingMessage): Promise<T> {
         reject(err);
       }
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
+  });
+}
+
+function runWorkerTask<T>(task: 'invariants' | 'benchmark'): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./worker.ts', import.meta.url), {
+      execArgv: ['--no-warnings', '--experimental-strip-types'],
+      workerData: { task },
+    });
+    let done = false;
+    worker.on('message', (result: T) => {
+      done = true;
+      resolve(result);
+    });
+    worker.on('error', (err) => {
+      if (!done) {
+        done = true;
+        reject(err);
+      }
+    });
+    worker.on('exit', (code) => {
+      if (!done && code !== 0) {
+        done = true;
+        reject(new Error(`Worker exited with code ${code}`));
+      }
+    });
   });
 }
 
@@ -85,16 +142,8 @@ export function createRequestHandler() {
 
       if (req.method === 'POST' && urlPath === '/api/price') {
         const body = await readJsonBody<PriceRequestBody>(req);
-        let pricing;
-        if (body.quoteMode === 'cleanPrice') {
-          pricing = priceBondFromCleanPrice(body.bond, body.market, body.quoteValue);
-        } else if (body.quoteMode === 'dirtyPrice') {
-          pricing = priceBondFromDirtyPrice(body.bond, body.market, body.quoteValue);
-        } else if (body.quoteMode === 'curve') {
-          pricing = priceBondFromCurve(body.bond, body.market, body.quoteValue || 0);
-        } else {
-          pricing = priceBondFromYield(body.bond, body.market, body.quoteValue);
-        }
+        const quote = { mode: body.quoteMode, value: body.quoteValue } as BondQuoteInput;
+        const pricing = priceBondByQuote(body.bond, body.market, quote);
 
         // Generate Price-Yield Convexity profile +-300 bps around current YTM
         const priceYieldCurve: Array<{ yieldRate: number; dirtyPricePct: number; cleanPricePct: number }> = [];
@@ -138,19 +187,23 @@ export function createRequestHandler() {
       }
 
       if (req.method === 'GET' && urlPath === '/api/invariants') {
-        const summary = runInvariantSuite();
+        const summary = await runWorkerTask('invariants');
         sendJson(res, 200, summary);
         return;
       }
 
       if (req.method === 'GET' && urlPath === '/api/benchmark') {
-        const report = runStressBenchmark(5000, 1500);
+        const report = await runWorkerTask('benchmark');
         sendJson(res, 200, report);
         return;
       }
 
       sendJson(res, 404, { error: 'Not Found' });
     } catch (err) {
+      if (err instanceof PayloadTooLargeError) {
+        sendJson(res, 413, { error: err.message });
+        return;
+      }
       const message = err instanceof Error ? err.message : String(err);
       sendJson(res, 400, { error: message });
     }

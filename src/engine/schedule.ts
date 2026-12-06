@@ -30,14 +30,82 @@ export interface GeneratedPeriod {
   totalCashFlow: number;
 }
 
+const VALID_DAY_COUNTS = new Set([
+  'ACT/365F',
+  'ACT/360',
+  '30/360',
+  '30E/360',
+  'ACT/ACT_ICMA',
+  'ACT/ACT_ISDA',
+]);
+
+const VALID_COUPON_TYPES = new Set([
+  'Fixed',
+  'ZeroCoupon',
+  'StepUp',
+  'Amortizing',
+  'Floating',
+]);
+
+const VALID_FREQUENCIES = new Set([0, 1, 2, 4, 12]);
+
+const VALID_BDCS = new Set([
+  'Unadjusted',
+  'Following',
+  'ModifiedFollowing',
+  'Preceding',
+  'ModifiedPreceding',
+]);
+
+const VALID_CALENDARS = new Set(['WEEKEND_ONLY', 'IN_MUMBAI', 'NONE']);
+
+const VALID_STUBS = new Set(['Regular', 'ShortFirst', 'LongFirst', 'ShortLast', 'LongLast']);
+
 /**
- * Generates a deterministic, conservation-exact cash-flow schedule for Fixed, Zero-Coupon,
- * Step-Up, Amortizing, and Floating Rate bonds across arbitrary stub and calendar conventions.
+ * Validates all term-sheet conventions, numeric bounds, and dates up front with field-specific errors.
  */
-export function generateCashFlowSchedule(
+export function validateBond(
   bond: BondTermSheet,
   market?: Pick<MarketContext, 'settlementDate' | 'zeroCurve' | 'referenceIndexRate'>,
-): GeneratedPeriod[] {
+): { issueEpoch: number; maturityEpoch: number } {
+  if (!bond || typeof bond !== 'object') {
+    throw new RangeError('Bond term sheet must be an object.');
+  }
+  if (!VALID_COUPON_TYPES.has(bond.couponType)) {
+    throw new RangeError(
+      `Invalid couponType "${String(bond.couponType)}"; expected one of Fixed, ZeroCoupon, StepUp, Amortizing, Floating`,
+    );
+  }
+  if (!VALID_FREQUENCIES.has(bond.frequency)) {
+    throw new RangeError(
+      `Invalid frequency ${String(bond.frequency)}; expected one of 0 (ZeroCoupon only), 1, 2, 4, 12`,
+    );
+  }
+  if (bond.frequency === 0 && bond.couponType !== 'ZeroCoupon') {
+    throw new RangeError(
+      `Invalid frequency 0 for couponType "${bond.couponType}"; frequency 0 is only allowed for ZeroCoupon bonds`,
+    );
+  }
+  if (!VALID_DAY_COUNTS.has(bond.dayCount)) {
+    throw new RangeError(
+      `Invalid dayCount "${String(bond.dayCount)}"; expected one of ACT/365F, ACT/360, 30/360, 30E/360, ACT/ACT_ICMA, ACT/ACT_ISDA`,
+    );
+  }
+  if (!VALID_BDCS.has(bond.businessDayConvention)) {
+    throw new RangeError(
+      `Invalid businessDayConvention "${String(bond.businessDayConvention)}"`,
+    );
+  }
+  if (bond.calendar !== undefined && !VALID_CALENDARS.has(bond.calendar)) {
+    throw new RangeError(
+      `Invalid calendar "${String(bond.calendar)}"; expected WEEKEND_ONLY, IN_MUMBAI, or NONE`,
+    );
+  }
+  if (bond.stubConvention !== undefined && !VALID_STUBS.has(bond.stubConvention)) {
+    throw new RangeError(
+      `Invalid stubConvention "${String(bond.stubConvention)}"`,
+    );
+  }
   if (!(bond.faceValue > 0) || !Number.isFinite(bond.faceValue)) {
     throw new RangeError(`faceValue must be a positive finite number, got ${bond.faceValue}`);
   }
@@ -73,11 +141,41 @@ export function generateCashFlowSchedule(
     throw new RangeError(`maturityDate (${bond.maturityDate}) must be strictly after issueDate (${bond.issueDate})`);
   }
 
+  if (bond.couponSteps) {
+    for (const step of bond.couponSteps) {
+      isoToEpochDays(step.effectiveDate);
+      if (!Number.isFinite(step.annualRate) || step.annualRate < 0) {
+        throw new RangeError(`couponSteps annualRate must be finite and >= 0, got ${step.annualRate}`);
+      }
+    }
+  }
+  if (bond.amortizationSteps) {
+    for (const step of bond.amortizationSteps) {
+      isoToEpochDays(step.date);
+      if (!Number.isFinite(step.principalFraction) || step.principalFraction <= 0) {
+        throw new RangeError(`amortizationSteps principalFraction must be finite and > 0, got ${step.principalFraction}`);
+      }
+    }
+  }
+
+  return { issueEpoch, maturityEpoch };
+}
+
+/**
+ * Generates a deterministic, conservation-exact cash-flow schedule for Fixed, Zero-Coupon,
+ * Step-Up, Amortizing, and Floating Rate bonds across arbitrary stub and calendar conventions.
+ */
+export function generateCashFlowSchedule(
+  bond: BondTermSheet,
+  market?: Pick<MarketContext, 'settlementDate' | 'zeroCurve' | 'referenceIndexRate'>,
+): GeneratedPeriod[] {
+  const { issueEpoch, maturityEpoch } = validateBond(bond, market);
+
   const calendar = bond.calendar ?? 'WEEKEND_ONLY';
   const bdc = bond.businessDayConvention ?? 'ModifiedFollowing';
 
-  // Zero-coupon or zero-frequency bullet bond: single terminal principal cash flow
-  if (bond.couponType === 'ZeroCoupon' || bond.frequency === 0) {
+  // Zero-coupon bullet bond: single terminal principal cash flow
+  if (bond.couponType === 'ZeroCoupon') {
     const paymentEpoch = adjustBusinessDay(maturityEpoch, bdc, calendar);
     const dcf = dayCountFraction(issueEpoch, maturityEpoch, bond.dayCount, {
       frequency: 1,
